@@ -33,10 +33,15 @@ Then open `http://localhost:8080` in multiple browser tabs or devices on your ne
 ## Playing Over the Internet with Friends
 
 ### Option A: Deploy to Render, Fly.io, or Railway (Recommended)
-This repo includes a multi-stage [`Dockerfile`](Dockerfile) that compiles both the Flutter Web app and the Dart WebSocket server into a single service:
-1. Push this repo to GitHub.
-2. Create a new **Web Service** on [Render](https://render.com), [Railway](https://railway.app), or [Fly.io](https://fly.io) using the `Dockerfile`.
-3. Open your deployed `https://...` URL, click **Play Online → Create Room**, and send the **Invite** link to your friends. They only need to open the link in Chrome/Safari, type their name, and join!
+This repo includes a [`Dockerfile`](Dockerfile) that compiles the Dart WebSocket server and packages the prebuilt Flutter Web app from `server/public` into a single lightweight container:
+1. If you change any Flutter UI under `lib/`, refresh `server/public` before committing:
+   ```powershell
+   flutter build web --release
+   Copy-Item -Path build\web\* -Destination server\public -Recurse -Force
+   ```
+2. Push this repo to GitHub.
+3. Create a new **Web Service** on [Render](https://render.com), [Railway](https://railway.app), or [Fly.io](https://fly.io) using the `Dockerfile`.
+4. Open your deployed `https://...` URL, click **Play Online → Create Room**, and send the **Invite** link to your friends. They only need to open the link in Chrome/Safari, type their name, and join!
 
 ### Option B: Quick temporary sharing from your PC
 Build the web app and start the server (`flutter build web --release && dart run server/bin/server.dart`), then expose port `8080` with a tunnel such as Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:8080`) or ngrok (`ngrok http 8080`) and share the generated `https://` URL.
