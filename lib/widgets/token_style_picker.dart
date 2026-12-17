@@ -45,7 +45,6 @@ class TokenStyleButton extends StatelessWidget {
               archetype: selected,
               color: color,
               size: 24,
-              showPedestal: false,
             ),
             const SizedBox(width: 7),
             Text(
