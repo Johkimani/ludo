@@ -1,8 +1,8 @@
-import 'dart:math' as math;
 import 'package:ludo_game/logic/board_coordinates.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/widgets/board_cell.dart';
 import 'package:ludo_game/widgets/board_overlays.dart';
+import 'package:ludo_game/widgets/capture_combat_fx.dart';
 import 'package:ludo_game/widgets/token_figurine.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -59,10 +59,15 @@ class LudoBoard extends StatelessWidget {
           builder: (context, constraints) {
             final double cellSize = constraints.maxWidth / gridSize;
 
-            // Depth-sort tokens so figurines lower on the board and movable
-            // tokens render cleanly on top.
-            final List<({LudoToken token, double left, double top, double size, bool isMovable})>
-                laidOut = [];
+            final List<
+                ({
+                  LudoToken token,
+                  double left,
+                  double top,
+                  double size,
+                  bool isMovable,
+                  int? captureAttackId,
+                })> laidOut = [];
 
             for (final token in tokens) {
               final bool isMovable = movableTokens.contains(token);
@@ -71,6 +76,7 @@ class LudoBoard extends StatelessWidget {
               double baseCenterX;
               double baseCenterY;
               double baseSize;
+              int? captureAttackId;
 
               if (token.isInYard) {
                 final (x, y, diameter) = BoardCoordinates.yardPixelSlot(
@@ -82,6 +88,13 @@ class LudoBoard extends StatelessWidget {
                 baseSize = diameter;
               } else {
                 final (row, col) = BoardCoordinates.gridPositionForToken(token);
+                if (captureBurst != null &&
+                    captureBurst!.attackerColor == token.color &&
+                    captureBurst!.row == row &&
+                    captureBurst!.col == col) {
+                  captureAttackId = captureBurst!.id;
+                }
+
                 final List<LudoToken> group = cellGroups[(row, col)] ?? [token];
                 final int stackIndex = group.indexOf(token);
                 final bool isStacked = group.length > 1;
@@ -115,12 +128,16 @@ class LudoBoard extends StatelessWidget {
                 top: top,
                 size: size,
                 isMovable: isMovable,
+                captureAttackId: captureAttackId,
               ));
             }
 
             laidOut.sort((a, b) {
               if (a.isMovable != b.isMovable) {
                 return a.isMovable ? 1 : -1;
+              }
+              if ((a.captureAttackId != null) != (b.captureAttackId != null)) {
+                return a.captureAttackId != null ? 1 : -1;
               }
               final double ay = a.top + a.size;
               final double by = b.top + b.size;
@@ -146,19 +163,12 @@ class LudoBoard extends StatelessWidget {
                 const BoardOverlays(),
                 ...laidOut.map((item) {
                   final LudoToken token = item.token;
-                  final bool isMovable = item.isMovable;
-                  final bool isDragonFlying = isMoving &&
-                      isMovable &&
-                      token.archetype == TokenArchetype.dragon;
-                  final double flightLift =
-                      isDragonFlying ? -cellSize * 0.18 : 0.0;
-
                   return AnimatedPositioned(
                     key: ValueKey('token_${token.color.name}_${token.id}'),
                     duration: const Duration(milliseconds: 95),
                     curve: Curves.easeOutCubic,
                     left: item.left,
-                    top: item.top + flightLift,
+                    top: item.top,
                     width: item.size,
                     height: item.size,
                     child: GestureDetector(
@@ -171,124 +181,20 @@ class LudoBoard extends StatelessWidget {
                         color: token.color,
                         size: item.size,
                         stepIndex: token.stepIndex,
-                        isMovable: isMovable,
+                        isMovable: item.isMovable,
                         isMoving: isMoving,
+                        captureAttackId: item.captureAttackId,
                       ),
                     ),
                   );
                 }),
                 if (captureBurst != null)
-                  _CaptureBurstWidget(
+                  CaptureCombatFx(
                     key: ValueKey('burst_${captureBurst!.id}'),
                     burst: captureBurst!,
                     cellSize: cellSize,
                   ),
               ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _CaptureBurstWidget extends StatefulWidget {
-  final CaptureBurstEvent burst;
-  final double cellSize;
-
-  const _CaptureBurstWidget({
-    super.key,
-    required this.burst,
-    required this.cellSize,
-  });
-
-  @override
-  State<_CaptureBurstWidget> createState() => _CaptureBurstWidgetState();
-}
-
-class _CaptureBurstWidgetState extends State<_CaptureBurstWidget>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 780),
-  )..forward();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final double burstSize = widget.cellSize * 1.9;
-    final double left = widget.burst.col * widget.cellSize +
-        widget.cellSize * 0.5 -
-        burstSize * 0.5;
-    final double top = widget.burst.row * widget.cellSize +
-        widget.cellSize * 0.5 -
-        burstSize * 0.5;
-
-    final Color primaryBurst = switch (widget.burst.archetype) {
-      TokenArchetype.dragon => const Color(0xFFFF5722),
-      TokenArchetype.runner => const Color(0xFFF59E0B),
-      TokenArchetype.robot => const Color(0xFF38BDF8),
-      TokenArchetype.ufo => const Color(0xFF22D3EE),
-      TokenArchetype.classic =>
-        BoardCoordinates.primaryColor(widget.burst.attackerColor),
-    };
-
-    final IconData burstIcon = switch (widget.burst.archetype) {
-      TokenArchetype.dragon => Icons.local_fire_department_rounded,
-      TokenArchetype.runner => Icons.flash_on_rounded,
-      TokenArchetype.robot => Icons.bolt_rounded,
-      TokenArchetype.ufo => Icons.auto_awesome_rounded,
-      TokenArchetype.classic => Icons.star_rounded,
-    };
-
-    return Positioned(
-      left: left,
-      top: top,
-      width: burstSize,
-      height: burstSize,
-      child: IgnorePointer(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            final double t = _controller.value;
-            final double opacity = (1.0 - t).clamp(0.0, 1.0);
-            final double scale = 0.55 + (0.95 * math.sin(t * math.pi * 0.85));
-
-            return Opacity(
-              opacity: opacity,
-              child: Transform.scale(
-                scale: scale,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            primaryBurst.withValues(alpha: 0.48),
-                            primaryBurst.withValues(alpha: 0.08),
-                          ],
-                        ),
-                        border: Border.all(
-                          color: primaryBurst,
-                          width: 2.6,
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      burstIcon,
-                      color: Colors.white,
-                      size: burstSize * 0.48,
-                    ),
-                  ],
-                ),
-              ),
             );
           },
         ),

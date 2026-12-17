@@ -12,6 +12,7 @@ class TokenFigurine extends StatefulWidget {
   final bool isMovable;
   final bool isMoving;
   final bool showPedestal;
+  final int? captureAttackId;
 
   const TokenFigurine({
     super.key,
@@ -22,6 +23,7 @@ class TokenFigurine extends StatefulWidget {
     this.isMovable = false,
     this.isMoving = false,
     this.showPedestal = true,
+    this.captureAttackId,
   });
 
   @override
@@ -30,9 +32,14 @@ class TokenFigurine extends StatefulWidget {
 
 class _TokenFigurineState extends State<TokenFigurine>
     with TickerProviderStateMixin {
-  late final AnimationController _hopController = AnimationController(
+  late final AnimationController _stepController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 220),
+  );
+
+  late final AnimationController _attackController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 780),
   );
 
   late final AnimationController _pulseController = AnimationController(
@@ -40,12 +47,19 @@ class _TokenFigurineState extends State<TokenFigurine>
     duration: const Duration(milliseconds: 900),
   );
 
+  bool _facingLeft = false;
+
   @override
   void initState() {
     super.initState();
+    _facingLeft = _defaultFacingLeftForColor(widget.color);
     if (widget.isMovable) {
       _pulseController.repeat(reverse: true);
     }
+  }
+
+  bool _defaultFacingLeftForColor(LudoColor color) {
+    return color == LudoColor.yellow || color == LudoColor.green;
   }
 
   @override
@@ -53,7 +67,27 @@ class _TokenFigurineState extends State<TokenFigurine>
     super.didUpdateWidget(oldWidget);
 
     if (widget.stepIndex != oldWidget.stepIndex && widget.stepIndex >= 0) {
-      _hopController.forward(from: 0);
+      if (oldWidget.stepIndex >= 0) {
+        final (_, oldCol) = BoardCoordinates.gridPositionForToken(
+          LudoToken(color: widget.color, id: 0, stepIndex: oldWidget.stepIndex),
+        );
+        final (_, newCol) = BoardCoordinates.gridPositionForToken(
+          LudoToken(color: widget.color, id: 0, stepIndex: widget.stepIndex),
+        );
+        if (newCol < oldCol) {
+          _facingLeft = true;
+        } else if (newCol > oldCol) {
+          _facingLeft = false;
+        }
+      } else {
+        _facingLeft = _defaultFacingLeftForColor(widget.color);
+      }
+      _stepController.forward(from: 0);
+    }
+
+    if (widget.captureAttackId != null &&
+        widget.captureAttackId != oldWidget.captureAttackId) {
+      _attackController.forward(from: 0);
     }
 
     if (widget.isMovable != oldWidget.isMovable) {
@@ -68,7 +102,8 @@ class _TokenFigurineState extends State<TokenFigurine>
 
   @override
   void dispose() {
-    _hopController.dispose();
+    _stepController.dispose();
+    _attackController.dispose();
     _pulseController.dispose();
     super.dispose();
   }
@@ -79,56 +114,144 @@ class _TokenFigurineState extends State<TokenFigurine>
     final bool isClassic = widget.archetype == TokenArchetype.classic;
 
     return AnimatedBuilder(
-      animation: Listenable.merge([_hopController, _pulseController]),
+      animation: Listenable.merge([
+        _stepController,
+        _attackController,
+        _pulseController,
+      ]),
       builder: (context, child) {
-        final double hopT = _hopController.value;
-        final double hopArc = math.sin(hopT * math.pi);
+        final double stepT = _stepController.value;
+        final double attackT = _attackController.value;
         final double pulseT = _pulseController.value;
 
-        // Archetype-specific kinetic personality on hop + selection pulse.
-        double liftY = 0;
+        final double strideSign = widget.stepIndex.isEven ? 1.0 : -1.0;
+        final double dirSign = _facingLeft ? -1.0 : 1.0;
+
+        double offsetX = 0.0;
+        double liftY = 0.0;
         double scaleX = 1.0;
         double scaleY = 1.0;
         double tilt = 0.0;
 
-        if (hopT > 0 && hopT < 1) {
+        // 1. Capture attack performance takes priority when striking an opponent!
+        if (attackT > 0 && attackT < 1) {
           switch (widget.archetype) {
             case TokenArchetype.dragon:
-              liftY = -widget.size * 0.34 * hopArc;
-              scaleX = 1.0 + 0.14 * hopArc;
-              scaleY = 1.0 + 0.14 * hopArc;
-              tilt = 0.07 * math.sin(hopT * math.pi * 2);
-            case TokenArchetype.ufo:
-              liftY = -widget.size * 0.28 * hopArc;
-              scaleX = 1.0 + 0.08 * hopArc;
-              scaleY = 1.0 + 0.08 * hopArc;
-              tilt = 0.11 * math.sin(hopT * math.pi * 2);
+              // Rears up early, then lunges forward breathing fire!
+              if (attackT < 0.30) {
+                final double p = attackT / 0.30;
+                liftY = -widget.size * 0.18 * p;
+                tilt = -0.18 * dirSign * p;
+                scaleX = 1.0 + 0.14 * p;
+                scaleY = 1.0 + 0.16 * p;
+              } else {
+                final double p = (attackT - 0.30) / 0.70;
+                final double lunge = math.sin(p * math.pi);
+                offsetX = widget.size * 0.14 * dirSign * lunge;
+                liftY = -widget.size * 0.12 * (1.0 - p);
+                tilt = 0.22 * dirSign * lunge;
+                scaleX = 1.0 + 0.20 * lunge;
+                scaleY = 1.0 + 0.14 * lunge;
+              }
             case TokenArchetype.runner:
-              liftY = -widget.size * 0.26 * hopArc;
-              scaleX = 1.0 + 0.08 * hopArc;
-              scaleY = 1.0 - 0.05 * hopArc;
-              tilt = 0.13 * hopArc;
+              // Rapid ninja dash-slash across the target!
+              final double slashWave = math.sin(attackT * math.pi * 2);
+              offsetX = widget.size * 0.20 * dirSign * slashWave;
+              liftY = -widget.size * 0.08 * math.sin(attackT * math.pi).abs();
+              tilt = 0.28 * dirSign * slashWave;
+              scaleX = 1.0 + 0.16 * math.sin(attackT * math.pi);
+              scaleY = 1.0 - 0.05 * math.sin(attackT * math.pi);
             case TokenArchetype.robot:
-              liftY = -widget.size * 0.20 * hopArc;
-              final double stomp = hopT > 0.78 ? 0.10 : 0.0;
-              scaleX = 1.0 + stomp;
-              scaleY = 1.0 - stomp * 0.6;
+              // Heavy power-core brace + laser recoil kickback
+              final double fireWave = math.sin(attackT * math.pi * 3);
+              offsetX = -widget.size * 0.08 * dirSign * fireWave.abs();
+              scaleX = 1.0 + 0.15 * math.sin(attackT * math.pi);
+              scaleY = 1.0 - 0.04 * fireWave.abs();
+              tilt = -0.10 * dirSign * fireWave.abs();
+            case TokenArchetype.ufo:
+              // Hovers high above target while beaming tractor ray down
+              final double hover = math.sin(attackT * math.pi);
+              liftY = -widget.size * 0.28 * hover;
+              tilt = 0.12 * math.sin(attackT * math.pi * 4);
+              scaleX = 1.0 + 0.10 * hover;
+              scaleY = 1.0 + 0.10 * hover;
             case TokenArchetype.classic:
-              liftY = -widget.size * 0.22 * hopArc;
-              scaleX = 1.0 + 0.10 * hopArc;
-              scaleY = 1.0 + 0.10 * hopArc;
+              final double slam = math.sin(attackT * math.pi);
+              liftY = -widget.size * 0.20 * slam;
+              scaleX = 1.0 + 0.22 * slam;
+              scaleY = 1.0 + 0.22 * slam;
+          }
+        } else if (stepT > 0 && stepT < 1) {
+          // 2. Distinct archetype locomotion (no universal bunny-hopping!).
+          final double arc = math.sin(stepT * math.pi);
+          final double doubleWave = math.sin(stepT * math.pi * 2);
+
+          switch (widget.archetype) {
+            case TokenArchetype.runner:
+              // Humanoid running stride: forward sprint lean, crisp alternating
+              // left/right foot cadence & tiny ground-skimming stride bob.
+              liftY = -widget.size * 0.055 * doubleWave.abs();
+              offsetX = widget.size * 0.05 * strideSign * arc;
+              tilt = (0.20 * dirSign) + (0.10 * strideSign * arc);
+              scaleX = 1.0 + 0.04 * doubleWave;
+              scaleY = 1.0 - 0.04 * doubleWave;
+            case TokenArchetype.robot:
+              // Bipedal mech march: alternating heavy hip sway + boot stomp.
+              final double stomp = stepT > 0.72 ? (1.0 - stepT) / 0.28 : 0.0;
+              liftY = -widget.size * 0.04 * arc;
+              offsetX = widget.size * 0.04 * strideSign * arc;
+              tilt = 0.14 * strideSign * arc;
+              scaleX = 1.0 + 0.08 * stomp;
+              scaleY = 1.0 - 0.07 * stomp;
+            case TokenArchetype.dragon:
+              // Continuous soaring wing-beat glide across tiles.
+              liftY = -widget.size * 0.22 * (0.45 + 0.55 * arc);
+              tilt = 0.11 * dirSign + 0.07 * doubleWave;
+              scaleX = 1.0 + 0.12 * doubleWave;
+              scaleY = 1.0 - 0.06 * doubleWave;
+            case TokenArchetype.ufo:
+              // Smooth zero-bounce anti-gravity bank & glide.
+              liftY = -widget.size * 0.12;
+              tilt = 0.18 * dirSign * arc;
+              scaleX = 1.0 + 0.05 * arc;
+              scaleY = 1.0 + 0.05 * arc;
+            case TokenArchetype.classic:
+              // Classic tabletop pawn hop.
+              liftY = -widget.size * 0.28 * arc;
+              scaleX = 1.0 + 0.10 * arc;
+              scaleY = 1.0 + 0.10 * arc;
           }
         } else if (widget.isMovable) {
-          final double bob = widget.archetype == TokenArchetype.ufo ? 0.11 : 0.07;
-          liftY = -widget.size * bob * pulseT;
-          final double pulseScale = 1.0 + 0.06 * pulseT;
-          scaleX = pulseScale;
-          scaleY = pulseScale;
+          // 3. Ready-to-move idle stance per character.
+          switch (widget.archetype) {
+            case TokenArchetype.runner:
+              // Ready battle crouch sway
+              tilt = 0.07 * dirSign * (0.5 + 0.5 * pulseT);
+              scaleY = 1.0 - 0.04 * pulseT;
+              scaleX = 1.0 + 0.04 * pulseT;
+            case TokenArchetype.robot:
+              // Power-core pulse
+              scaleX = 1.0 + 0.05 * pulseT;
+              scaleY = 1.0 + 0.05 * pulseT;
+            case TokenArchetype.dragon:
+              // Wing-hover breathe
+              liftY = -widget.size * 0.09 * pulseT;
+              scaleX = 1.0 + 0.06 * pulseT;
+              scaleY = 1.0 + 0.06 * pulseT;
+            case TokenArchetype.ufo:
+              // Smooth floating hover
+              liftY = -widget.size * 0.14 * pulseT;
+              tilt = 0.06 * (pulseT - 0.5);
+            case TokenArchetype.classic:
+              liftY = -widget.size * 0.09 * pulseT;
+              scaleX = 1.0 + 0.06 * pulseT;
+              scaleY = 1.0 + 0.06 * pulseT;
+          }
         }
 
         if (isClassic) {
           return Transform.translate(
-            offset: Offset(0, liftY),
+            offset: Offset(offsetX, liftY),
             child: Transform.scale(
               scaleX: scaleX,
               scaleY: scaleY,
@@ -145,9 +268,16 @@ class _TokenFigurineState extends State<TokenFigurine>
         final String assetPath = widget.archetype.assetPath!;
         final double pedestalW = widget.size * 0.86;
         final double pedestalH = widget.size * 0.28;
-        final double glowAlpha = widget.isMovable
-            ? (0.55 + 0.35 * pulseT)
-            : (hopT > 0 && hopT < 1 ? 0.75 : 0.45);
+        final bool isStepping = stepT > 0 && stepT < 1;
+        final bool isAttacking = attackT > 0 && attackT < 1;
+        final double glowAlpha = isAttacking
+            ? 0.90
+            : (widget.isMovable
+                ? (0.55 + 0.35 * pulseT)
+                : (isStepping ? 0.72 : 0.45));
+
+        final double baseHoverOffset =
+            widget.archetype == TokenArchetype.ufo ? -widget.size * 0.08 : 0.0;
 
         return SizedBox(
           width: widget.size,
@@ -182,28 +312,56 @@ class _TokenFigurineState extends State<TokenFigurine>
                                   ? const Color(0xFFFACC15)
                                   : teamColor)
                               .withValues(alpha: glowAlpha),
-                          blurRadius: widget.isMovable ? 10 : 6,
+                          blurRadius: widget.isMovable || isAttacking ? 11 : 6,
                           spreadRadius: widget.isMovable ? 1.5 : 0.5,
                         ),
                       ],
                     ),
                   ),
                 ),
-              Transform.translate(
-                offset: Offset(
-                  0,
-                  liftY - (widget.archetype == TokenArchetype.ufo ? widget.size * 0.08 : 0),
+              // Footstep dust / thruster flare behind moving character
+              if (isStepping &&
+                  (widget.archetype == TokenArchetype.runner ||
+                      widget.archetype == TokenArchetype.robot ||
+                      widget.archetype == TokenArchetype.ufo))
+                Positioned(
+                  bottom: widget.size * 0.02,
+                  left: _facingLeft ? widget.size * 0.58 : widget.size * 0.06,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: (1.0 - stepT).clamp(0.0, 0.8),
+                      child: Container(
+                        width: widget.size * 0.30,
+                        height: widget.size * 0.14,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          color: widget.archetype == TokenArchetype.runner
+                              ? Colors.white.withValues(alpha: 0.65)
+                              : const Color(0xFF38BDF8).withValues(alpha: 0.7),
+                          boxShadow: [
+                            BoxShadow(
+                              color: widget.archetype == TokenArchetype.runner
+                                  ? Colors.white38
+                                  : const Color(0xFF38BDF8),
+                              blurRadius: 6,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
+              Transform.translate(
+                offset: Offset(offsetX, liftY + baseHoverOffset),
                 child: Transform.rotate(
                   angle: tilt,
                   child: Transform.scale(
-                    scaleX: scaleX,
+                    scaleX: scaleX * (_facingLeft ? -1.0 : 1.0),
                     scaleY: scaleY,
                     alignment: Alignment.bottomCenter,
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
-                        // Subtle colored halo behind figurine so team color always pops
                         Container(
                           width: widget.size * 0.72,
                           height: widget.size * 0.72,
@@ -214,7 +372,8 @@ class _TokenFigurineState extends State<TokenFigurine>
                                 color: (widget.isMovable
                                         ? const Color(0xFFFDE047)
                                         : teamColor)
-                                    .withValues(alpha: widget.isMovable ? 0.55 : 0.25),
+                                    .withValues(
+                                        alpha: widget.isMovable ? 0.55 : 0.25),
                                 blurRadius: widget.isMovable ? 11 : 5,
                               ),
                             ],

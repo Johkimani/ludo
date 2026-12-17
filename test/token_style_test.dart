@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ludo_game/models/token.dart';
+import 'package:ludo_game/widgets/capture_combat_fx.dart';
+import 'package:ludo_game/widgets/ludo_board.dart';
 import 'package:ludo_game/widgets/token_figurine.dart';
 import 'package:ludo_game/widgets/token_style_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -73,5 +75,62 @@ void main() {
 
     expect(selected, TokenArchetype.ufo);
     expect(find.text('Alien UFO'), findsOneWidget);
+  });
+
+  testWidgets('TokenFigurine step locomotion and CaptureCombatFx animate cleanly', (
+    WidgetTester tester,
+  ) async {
+    for (final style in TokenArchetype.values) {
+      final token = LudoToken(
+        color: LudoColor.red,
+        id: 0,
+        archetype: style,
+        stepIndex: 0,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              height: 300,
+              child: LudoBoard(
+                tokens: [token],
+                isMoving: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // Advance one step and trigger character-specific capture burst
+      token.stepIndex = 1;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              height: 300,
+              child: LudoBoard(
+                tokens: [token],
+                isMoving: false,
+                captureBurst: CaptureBurstEvent(
+                  id: style.index + 1,
+                  attackerColor: LudoColor.red,
+                  archetype: style,
+                  row: 6,
+                  col: 2,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(CaptureCombatFx), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+    }
   });
 }
