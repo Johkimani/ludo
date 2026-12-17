@@ -5,6 +5,7 @@ import 'package:ludo_game/models/online_models.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/services/client_identity.dart';
+import 'package:ludo_game/widgets/token_style_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 class OnlineRoomDialog extends StatefulWidget {
@@ -672,36 +673,12 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                   'Token Style',
                   style: TextStyle(fontSize: 11.5, color: Colors.white70),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1E3A8A),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.white24),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<TokenArchetype>(
-                      isDense: true,
-                      dropdownColor: const Color(0xFF1E3A8A),
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                      value: ctrl.archetypeForColor(seat.color),
-                      items: TokenArchetype.values.map((style) {
-                        return DropdownMenuItem(
-                          value: style,
-                          child: Text(style.name.toUpperCase()),
-                        );
-                      }).toList(),
-                      onChanged: (value) {
-                        if (value != null) {
-                          ctrl.setPlayerArchetype(seat.color, value);
-                        }
-                      },
-                    ),
-                  ),
+                TokenStyleButton(
+                  color: seat.color,
+                  selected: ctrl.archetypeForColor(seat.color),
+                  onSelected: (value) {
+                    ctrl.setPlayerArchetype(seat.color, value);
+                  },
                 ),
               ],
             ),

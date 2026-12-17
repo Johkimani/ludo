@@ -6,6 +6,7 @@ import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/widgets/ludo_board.dart';
 import 'package:ludo_game/widgets/online_room_dialog.dart';
 import 'package:ludo_game/widgets/player_hud_card.dart';
+import 'package:ludo_game/widgets/token_style_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GameScreen extends StatefulWidget {
@@ -351,52 +352,18 @@ class _GameScreenState extends State<GameScreen>
                                                 color: Colors.white70,
                                               ),
                                             ),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xFF1E3A8A),
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                                border: Border.all(
-                                                  color: Colors.white24,
-                                                ),
-                                              ),
-                                              child: DropdownButtonHideUnderline(
-                                                child:
-                                                    DropdownButton<TokenArchetype>(
-                                                  isDense: true,
-                                                  dropdownColor:
-                                                      const Color(0xFF1E3A8A),
-                                                  style: const TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: Colors.white,
-                                                  ),
-                                                  value: _controller
-                                                      .archetypeForColor(
-                                                          player.color),
-                                                  items: TokenArchetype.values
-                                                      .map((style) {
-                                                    return DropdownMenuItem(
-                                                      value: style,
-                                                      child: Text(
-                                                        style.name.toUpperCase(),
-                                                      ),
-                                                    );
-                                                  }).toList(),
-                                                  onChanged: (value) {
-                                                    if (value == null) return;
-                                                    _controller
-                                                        .setPlayerArchetype(
-                                                      player.color,
-                                                      value,
-                                                    );
-                                                    setDialogState(() {});
-                                                  },
-                                                ),
-                                              ),
+                                            TokenStyleButton(
+                                              color: player.color,
+                                              selected: _controller
+                                                  .archetypeForColor(
+                                                      player.color),
+                                              onSelected: (value) {
+                                                _controller.setPlayerArchetype(
+                                                  player.color,
+                                                  value,
+                                                );
+                                                setDialogState(() {});
+                                              },
                                             ),
                                           ],
                                         ),

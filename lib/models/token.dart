@@ -10,7 +10,52 @@ enum TokenArchetype {
   runner,
   dragon,
   robot,
-  ufo,
+  ufo;
+
+  String get displayName {
+    switch (this) {
+      case TokenArchetype.classic:
+        return 'Classic Disc';
+      case TokenArchetype.runner:
+        return 'Silent Blades';
+      case TokenArchetype.dragon:
+        return 'Fire Drake';
+      case TokenArchetype.robot:
+        return 'Mecha Bot';
+      case TokenArchetype.ufo:
+        return 'Alien UFO';
+    }
+  }
+
+  String get tagline {
+    switch (this) {
+      case TokenArchetype.classic:
+        return '3D glossy Ludo crown';
+      case TokenArchetype.runner:
+        return 'Dual-dagger agile dash';
+      case TokenArchetype.dragon:
+        return 'Winged flame leap';
+      case TokenArchetype.robot:
+        return 'Armored power stomp';
+      case TokenArchetype.ufo:
+        return 'Anti-gravity saucer';
+    }
+  }
+
+  String? get assetPath {
+    switch (this) {
+      case TokenArchetype.classic:
+        return null;
+      case TokenArchetype.runner:
+        return 'assets/tokens/runner.png';
+      case TokenArchetype.dragon:
+        return 'assets/tokens/dragon.png';
+      case TokenArchetype.robot:
+        return 'assets/tokens/robot.png';
+      case TokenArchetype.ufo:
+        return 'assets/tokens/ufo.png';
+    }
+  }
 }
 
 class CaptureBurstEvent {
