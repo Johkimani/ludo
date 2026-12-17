@@ -1,0 +1,1245 @@
+import 'dart:async';
+import 'dart:math';
+import 'package:flutter/foundation.dart';
+import 'package:ludo_game/logic/board_coordinates.dart';
+import 'package:ludo_game/models/online_models.dart';
+import 'package:ludo_game/models/player.dart';
+import 'package:ludo_game/models/token.dart';
+import 'package:ludo_game/services/client_identity.dart';
+import 'package:ludo_game/services/multiplayer_client.dart';
+
+enum BotDifficulty {
+  beginner,
+  medium,
+  hard,
+}
+
+enum GameSpeed {
+  slow,
+  normal,
+  fast,
+}
+
+class GameController extends ChangeNotifier {
+  final Random _rng = Random();
+  Timer? _botTimer;
+  Timer? _stepTimer;
+  Timer? _burstTimer;
+  int _nextBurstId = 1;
+
+  final List<Player> players = [
+    Player(color: LudoColor.red, name: 'Red', isBot: false),
+    Player(color: LudoColor.green, name: 'Green', isBot: true),
+    Player(color: LudoColor.yellow, name: 'Yellow', isBot: true),
+    Player(color: LudoColor.blue, name: 'Blue', isBot: true),
+  ];
+
+  int _currentPlayerIndex = 0;
+  int? _diceValue;
+  int? _dieOne;
+  int? _dieTwo;
+  List<int> _remainingDice = [];
+  int? _selectedDieIndex;
+  bool _useDoubleDice = false;
+  bool _hasRolledThisTurn = false;
+  bool _turnEarnedBonus = false;
+  int _consecutiveDoubles = 0;
+  bool _isAnimatingMove = false;
+  bool _isEditingSettings = false;
+  bool _requireCaptureBeforeHome = false;
+  bool _bonusRollOnHomeEntry = false;
+  BotDifficulty _botDifficulty = BotDifficulty.medium;
+  GameSpeed _gameSpeed = GameSpeed.normal;
+  Player? _winner;
+  CaptureBurstEvent? _activeCaptureBurst;
+
+  final Map<LudoColor, bool> _hasCapturedOpponent = {
+    LudoColor.red: false,
+    LudoColor.green: false,
+    LudoColor.yellow: false,
+    LudoColor.blue: false,
+  };
+
+  MultiplayerClient? _multiplayerClient;
+  StreamSubscription<Map<String, dynamic>>? _roomStateSub;
+  StreamSubscription<String>? _roomErrorSub;
+  StreamSubscription<void>? _leftRoomSub;
+  bool _isOnline = false;
+  String? _roomCode;
+  OnlineRoomPhase _onlinePhase = OnlineRoomPhase.lobby;
+  String? _hostClientId;
+  String? _localClientId;
+  LudoColor? _localPlayerColor;
+  String? _onlineError;
+  void Function(String message)? onOnlineError;
+
+  GameController({MultiplayerClient? multiplayerClient}) {
+    if (multiplayerClient != null) {
+      attachMultiplayerClient(multiplayerClient);
+    }
+    _applyInitialTurnForHuman(scheduleBotIfNeeded: true);
+  }
+
+  bool get isOnline => _isOnline;
+  String? get roomCode => _roomCode;
+  OnlineRoomPhase get onlinePhase => _onlinePhase;
+  String? get hostClientId => _hostClientId;
+  String? get localClientId => _localClientId;
+  LudoColor? get localPlayerColor => _localPlayerColor;
+  bool get isOnlineHost =>
+      _isOnline && _hostClientId != null && _hostClientId == _localClientId;
+  bool get isSpectator => _isOnline && _localPlayerColor == null;
+  OnlineConnectionStatus get connectionStatus =>
+      _multiplayerClient?.status ?? OnlineConnectionStatus.disconnected;
+  String? get onlineServerUrl => _multiplayerClient?.serverUrl;
+  String? get onlineError => _onlineError;
+
+  bool get canLocalHumanInteract {
+    if (!_isOnline) {
+      return !currentPlayer.isBot && !isGameOver && !_isEditingSettings;
+    }
+    return _onlinePhase == OnlineRoomPhase.playing &&
+        !isGameOver &&
+        !currentPlayer.isBot &&
+        _localPlayerColor != null &&
+        _localPlayerColor == currentPlayer.color;
+  }
+
+  void attachMultiplayerClient(MultiplayerClient client) {
+    if (_multiplayerClient == client) return;
+    _roomStateSub?.cancel();
+    _roomErrorSub?.cancel();
+    _leftRoomSub?.cancel();
+    _multiplayerClient?.removeListener(_onClientStatusChanged);
+
+    _multiplayerClient = client;
+    client.addListener(_onClientStatusChanged);
+    _roomStateSub = client.onRoomState.listen(applyRemoteSnapshot);
+    _roomErrorSub = client.onError.listen((message) {
+      _onlineError = message;
+      onOnlineError?.call(message);
+      notifyListeners();
+    });
+    _leftRoomSub = client.onLeftRoom.listen((_) {
+      _resetToLocalOfflineDefaults();
+    });
+  }
+
+  void _onClientStatusChanged() {
+    notifyListeners();
+  }
+
+  Future<void> createOnlineRoom({
+    required String wsUrl,
+    required String playerName,
+    LudoColor? preferredColor,
+    TokenArchetype? archetype,
+  }) async {
+    final client = _ensureMultiplayerClient();
+    final String clientId = ClientIdentityStore.getOrCreateClientId();
+    ClientIdentityStore.setPlayerName(playerName);
+    ClientIdentityStore.setSavedServerUrl(wsUrl);
+    _localClientId = clientId;
+    _onlineError = null;
+    notifyListeners();
+
+    await client.connectAndSend(
+      wsUrl: wsUrl,
+      clientId: clientId,
+      playerName: playerName,
+      initialMessage: {
+        'type': 'create_room',
+        'clientId': clientId,
+        'playerName': playerName.trim(),
+        if (preferredColor != null) 'preferredColor': preferredColor.name,
+        if (archetype != null) 'archetype': archetype.name,
+      },
+    );
+  }
+
+  Future<void> joinOnlineRoom({
+    required String wsUrl,
+    required String roomCode,
+    required String playerName,
+    LudoColor? preferredColor,
+  }) async {
+    final client = _ensureMultiplayerClient();
+    final String clientId = ClientIdentityStore.getOrCreateClientId();
+    ClientIdentityStore.setPlayerName(playerName);
+    ClientIdentityStore.setSavedServerUrl(wsUrl);
+    _localClientId = clientId;
+    _onlineError = null;
+    notifyListeners();
+
+    await client.connectAndSend(
+      wsUrl: wsUrl,
+      clientId: clientId,
+      playerName: playerName,
+      initialMessage: {
+        'type': 'join_room',
+        'roomCode': roomCode.trim().toUpperCase(),
+        'clientId': clientId,
+        'playerName': playerName.trim(),
+        if (preferredColor != null) 'preferredColor': preferredColor.name,
+      },
+    );
+  }
+
+  void claimOnlineSeat(LudoColor color, String playerName) {
+    if (!_isOnline) return;
+    _multiplayerClient?.send({
+      'type': 'claim_seat',
+      'color': color.name,
+      'playerName': playerName.trim(),
+    });
+  }
+
+  void takeOverOnlineBot(LudoColor color, String playerName) {
+    if (!_isOnline) return;
+    _multiplayerClient?.send({
+      'type': 'take_over_bot',
+      'color': color.name,
+      'playerName': playerName.trim(),
+    });
+  }
+
+  void setOnlineSeatBot(LudoColor color, bool botEnabled) {
+    if (!_isOnline || !isOnlineHost) return;
+    _multiplayerClient?.send({
+      'type': 'update_settings',
+      'seatModes': {color.name: botEnabled ? 'bot' : 'off'},
+    });
+  }
+
+  void startOnlineGame() {
+    if (!_isOnline || !isOnlineHost) return;
+    _multiplayerClient?.send({'type': 'start_game'});
+  }
+
+  Future<void> leaveOnlineRoom() async {
+    await _multiplayerClient?.leaveRoom();
+    _resetToLocalOfflineDefaults();
+  }
+
+  MultiplayerClient _ensureMultiplayerClient() {
+    if (_multiplayerClient == null) {
+      attachMultiplayerClient(MultiplayerClient());
+    }
+    return _multiplayerClient!;
+  }
+
+  void _resetToLocalOfflineDefaults() {
+    _isOnline = false;
+    _roomCode = null;
+    _onlinePhase = OnlineRoomPhase.lobby;
+    _hostClientId = null;
+    _localPlayerColor = null;
+    _onlineError = null;
+
+    const Map<LudoColor, (String, bool)> defaults = {
+      LudoColor.red: ('Red', false),
+      LudoColor.green: ('Green', true),
+      LudoColor.yellow: ('Yellow', true),
+      LudoColor.blue: ('Blue', true),
+    };
+    for (final player in players) {
+      final (name, isBot) = defaults[player.color]!;
+      player.name = name;
+      player.isBot = isBot;
+      player.isActive = true;
+      player.isConnected = true;
+      player.clientId = null;
+      for (final token in player.tokens) {
+        token.stepIndex = -1;
+      }
+    }
+    for (final color in LudoColor.values) {
+      _hasCapturedOpponent[color] = false;
+    }
+    _applyInitialTurnForHuman(scheduleBotIfNeeded: true);
+  }
+
+  void applyRemoteSnapshot(Map<String, dynamic> snapshot) {
+    _botTimer?.cancel();
+    _stepTimer?.cancel();
+    _burstTimer?.cancel();
+
+    _isOnline = true;
+    _onlineError = null;
+    _roomCode = snapshot['roomCode'] as String?;
+    _onlinePhase = OnlineRoomPhase.tryParse(snapshot['phase'] as String?);
+    _hostClientId = snapshot['hostClientId'] as String?;
+    _localClientId = (snapshot['yourClientId'] as String?) ?? _localClientId;
+    _localPlayerColor = _parseColor(snapshot['yourColor'] as String?);
+
+    final dynamic rawPlayers = snapshot['players'];
+    if (rawPlayers is List) {
+      for (final item in rawPlayers) {
+        if (item is! Map<String, dynamic>) continue;
+        final LudoColor? color = _parseColor(item['color'] as String?);
+        if (color == null) continue;
+        final Player seat = players.firstWhere((p) => p.color == color);
+        seat.name = (item['name'] as String?) ?? seat.name;
+        seat.isBot = (item['isBot'] as bool?) ?? false;
+        seat.isActive = (item['isActive'] as bool?) ?? true;
+        seat.isConnected = (item['connected'] as bool?) ?? true;
+        seat.clientId = item['clientId'] as String?;
+
+        final TokenArchetype archetype =
+            _parseArchetype(item['archetype'] as String?);
+        final dynamic rawTokens = item['tokens'];
+        if (rawTokens is List) {
+          for (final rawToken in rawTokens) {
+            if (rawToken is! Map<String, dynamic>) continue;
+            final int? id = rawToken['id'] as int?;
+            final int? stepIndex = rawToken['stepIndex'] as int?;
+            if (id != null && id >= 0 && id < seat.tokens.length) {
+              seat.tokens[id].archetype = archetype;
+              if (stepIndex != null) {
+                seat.tokens[id].stepIndex = stepIndex;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    final LudoColor? currentColor =
+        _parseColor(snapshot['currentPlayerColor'] as String?);
+    if (currentColor != null) {
+      final int idx = players.indexWhere((p) => p.color == currentColor);
+      if (idx >= 0) _currentPlayerIndex = idx;
+    }
+
+    _diceValue = snapshot['diceValue'] as int?;
+    _dieOne = snapshot['dieOne'] as int?;
+    _dieTwo = snapshot['dieTwo'] as int?;
+    final dynamic rawRemaining = snapshot['remainingDice'];
+    _remainingDice = rawRemaining is List
+        ? rawRemaining.whereType<int>().toList()
+        : <int>[];
+    _selectedDieIndex = snapshot['selectedDieIndex'] as int?;
+    _hasRolledThisTurn = (snapshot['hasRolledThisTurn'] as bool?) ?? false;
+    _isAnimatingMove = (snapshot['isAnimatingMove'] as bool?) ?? false;
+    _consecutiveDoubles = (snapshot['consecutiveDoubles'] as int?) ?? 0;
+
+    final dynamic capturedMap = snapshot['hasCapturedOpponent'];
+    if (capturedMap is Map) {
+      for (final color in LudoColor.values) {
+        final val = capturedMap[color.name];
+        if (val is bool) {
+          _hasCapturedOpponent[color] = val;
+        }
+      }
+    }
+
+    final dynamic rawSettings = snapshot['settings'];
+    if (rawSettings is Map) {
+      _useDoubleDice = (rawSettings['useDoubleDice'] as bool?) ?? false;
+      _requireCaptureBeforeHome =
+          (rawSettings['requireCaptureBeforeHome'] as bool?) ?? false;
+      _bonusRollOnHomeEntry =
+          (rawSettings['bonusRollOnHomeEntry'] as bool?) ?? false;
+      _botDifficulty =
+          _parseBotDifficulty(rawSettings['botDifficulty'] as String?);
+      _gameSpeed = _parseGameSpeed(rawSettings['gameSpeed'] as String?);
+    }
+
+    final LudoColor? winnerColor =
+        _parseColor(snapshot['winnerColor'] as String?);
+    _winner = winnerColor == null
+        ? null
+        : players.firstWhere((p) => p.color == winnerColor);
+
+    final dynamic rawBurst = snapshot['captureBurst'];
+    if (rawBurst is Map<String, dynamic>) {
+      final LudoColor? attacker =
+          _parseColor(rawBurst['attackerColor'] as String?);
+      if (attacker != null) {
+        _activeCaptureBurst = CaptureBurstEvent(
+          id: (rawBurst['id'] as int?) ?? _nextBurstId++,
+          attackerColor: attacker,
+          archetype: _parseArchetype(rawBurst['archetype'] as String?),
+          row: (rawBurst['row'] as int?) ?? 7,
+          col: (rawBurst['col'] as int?) ?? 7,
+        );
+      } else {
+        _activeCaptureBurst = null;
+      }
+    } else {
+      _activeCaptureBurst = null;
+    }
+
+    notifyListeners();
+  }
+
+  static LudoColor? _parseColor(String? raw) {
+    if (raw == null) return null;
+    for (final c in LudoColor.values) {
+      if (c.name == raw) return c;
+    }
+    return null;
+  }
+
+  static TokenArchetype _parseArchetype(String? raw) {
+    for (final a in TokenArchetype.values) {
+      if (a.name == raw) return a;
+    }
+    return TokenArchetype.classic;
+  }
+
+  static BotDifficulty _parseBotDifficulty(String? raw) {
+    for (final d in BotDifficulty.values) {
+      if (d.name == raw) return d;
+    }
+    return BotDifficulty.medium;
+  }
+
+  static GameSpeed _parseGameSpeed(String? raw) {
+    for (final s in GameSpeed.values) {
+      if (s.name == raw) return s;
+    }
+    return GameSpeed.normal;
+  }
+
+  Player get currentPlayer => players[_currentPlayerIndex];
+  int? get diceValue => _diceValue;
+  int? get dieOne => _dieOne;
+  int? get dieTwo => _dieTwo;
+  List<int> get remainingDice => List.unmodifiable(_remainingDice);
+  int? get selectedDieIndex => _selectedDieIndex;
+  bool get useDoubleDice => _useDoubleDice;
+  bool get hasRolledThisTurn => _hasRolledThisTurn;
+  int get consecutiveDoubles => _consecutiveDoubles;
+  bool get isAnimatingMove => _isAnimatingMove;
+  bool get isEditingSettings => _isEditingSettings;
+  bool get requireCaptureBeforeHome => _requireCaptureBeforeHome;
+  bool get bonusRollOnHomeEntry => _bonusRollOnHomeEntry;
+  BotDifficulty get botDifficulty => _botDifficulty;
+  GameSpeed get gameSpeed => _gameSpeed;
+  Player? get winner => _winner;
+  bool get isGameOver => _winner != null;
+  CaptureBurstEvent? get activeCaptureBurst => _activeCaptureBurst;
+
+  int? get selectedDieValue {
+    if (_selectedDieIndex == null) return null;
+    if (_selectedDieIndex == 0) return _dieOne;
+    if (_selectedDieIndex == 1) return _dieTwo;
+    return null;
+  }
+
+  int get stepDurationMs {
+    switch (_gameSpeed) {
+      case GameSpeed.slow:
+        return 190;
+      case GameSpeed.normal:
+        return 115;
+      case GameSpeed.fast:
+        return 60;
+    }
+  }
+
+  int get botDelayMs {
+    switch (_gameSpeed) {
+      case GameSpeed.slow:
+        return 850;
+      case GameSpeed.normal:
+        return 520;
+      case GameSpeed.fast:
+        return 260;
+    }
+  }
+
+  List<int> get availableDiceSteps {
+    if (!_hasRolledThisTurn) return const [];
+    if (!_useDoubleDice) {
+      return _remainingDice.isNotEmpty
+          ? _remainingDice
+          : (_diceValue == null ? const [] : [_diceValue!]);
+    }
+
+    final List<int> options = [..._remainingDice];
+    if (_remainingDice.length >= 2) {
+      options.add(_remainingDice[0] + _remainingDice[1]);
+    }
+    return options;
+  }
+
+  bool hasPlayerCaptured(LudoColor color) => _hasCapturedOpponent[color] ?? false;
+
+  List<LudoToken> get allTokens => players
+      .where((player) => player.isActive)
+      .expand((player) => player.tokens)
+      .toList();
+
+  TokenArchetype archetypeForColor(LudoColor color) {
+    for (final player in players) {
+      if (player.color == color && player.tokens.isNotEmpty) {
+        return player.tokens.first.archetype;
+      }
+    }
+    return TokenArchetype.classic;
+  }
+
+  void setPlayerArchetype(LudoColor color, TokenArchetype archetype) {
+    if (_isOnline) {
+      _multiplayerClient?.send({
+        'type': 'set_archetype',
+        'color': color.name,
+        'archetype': archetype.name,
+      });
+      return;
+    }
+    for (final player in players) {
+      if (player.color == color) {
+        for (final token in player.tokens) {
+          token.archetype = archetype;
+        }
+        break;
+      }
+    }
+    notifyListeners();
+  }
+
+  void selectDieAt(int index) {
+    if (_isOnline) {
+      if (!canLocalHumanInteract ||
+          !_useDoubleDice ||
+          !_hasRolledThisTurn ||
+          _isAnimatingMove) {
+        return;
+      }
+      if (index != 0 && index != 1) return;
+      final int? chosenFace = index == 0 ? _dieOne : _dieTwo;
+      if (chosenFace == null || !_remainingDice.contains(chosenFace)) return;
+      _multiplayerClient?.send({'type': 'select_die', 'index': index});
+      return;
+    }
+
+    if (!_useDoubleDice || !_hasRolledThisTurn || _isAnimatingMove || isGameOver) {
+      return;
+    }
+    if (index != 0 && index != 1) return;
+
+    final int? chosenFace = index == 0 ? _dieOne : _dieTwo;
+    if (chosenFace == null || !_remainingDice.contains(chosenFace)) return;
+
+    _selectedDieIndex = _selectedDieIndex == index ? null : index;
+    notifyListeners();
+  }
+
+  void setUseDoubleDice(bool enabled) {
+    if (_isOnline) {
+      if (!isOnlineHost) return;
+      _multiplayerClient?.send({
+        'type': 'update_settings',
+        'useDoubleDice': enabled,
+      });
+      return;
+    }
+    if (_useDoubleDice == enabled) return;
+    _useDoubleDice = enabled;
+    _dieOne = null;
+    _dieTwo = null;
+    _diceValue = null;
+    _remainingDice = [];
+    _selectedDieIndex = null;
+    _turnEarnedBonus = false;
+    _consecutiveDoubles = 0;
+    _hasRolledThisTurn = false;
+    notifyListeners();
+  }
+
+  void setGameSpeed(GameSpeed speed) {
+    if (_isOnline) {
+      if (!isOnlineHost) return;
+      _multiplayerClient?.send({
+        'type': 'update_settings',
+        'gameSpeed': speed.name,
+      });
+      return;
+    }
+    if (_gameSpeed == speed) return;
+    _gameSpeed = speed;
+    notifyListeners();
+  }
+
+  int _findHumanPlayerIndex() {
+    final int humanIndex = players.indexWhere((player) => !player.isBot);
+    return humanIndex >= 0 ? humanIndex : 0;
+  }
+
+  void _applyInitialTurnForHuman({required bool scheduleBotIfNeeded}) {
+    _botTimer?.cancel();
+    _stepTimer?.cancel();
+    _burstTimer?.cancel();
+    _activeCaptureBurst = null;
+    _isAnimatingMove = false;
+    _currentPlayerIndex = _findHumanPlayerIndex();
+    _diceValue = null;
+    _dieOne = null;
+    _dieTwo = null;
+    _remainingDice = [];
+    _selectedDieIndex = null;
+    _turnEarnedBonus = false;
+    _consecutiveDoubles = 0;
+    _hasRolledThisTurn = false;
+    _winner = null;
+    notifyListeners();
+
+    if (scheduleBotIfNeeded &&
+        !_isEditingSettings &&
+        !isGameOver &&
+        currentPlayer.isBot) {
+      _scheduleBotRoll(delayMs: botDelayMs);
+    }
+  }
+
+  void setEditingSettings(bool editing) {
+    if (_isOnline) return;
+    if (_isEditingSettings == editing) return;
+    _isEditingSettings = editing;
+
+    if (_isEditingSettings) {
+      _botTimer?.cancel();
+      notifyListeners();
+      return;
+    }
+
+    if (!isGameOver && !_isAnimatingMove) {
+      if (!_hasRolledThisTurn && currentPlayer.isBot) {
+        _scheduleBotRoll(delayMs: botDelayMs);
+      } else if (_hasRolledThisTurn) {
+        final List<LudoToken> movable = validTokensForCurrentTurn;
+        if (currentPlayer.isBot || movable.length == 1) {
+          _handlePostRoll(movable, isBot: currentPlayer.isBot);
+        }
+      }
+    }
+    notifyListeners();
+  }
+
+  void setRequireCaptureBeforeHome(bool enabled) {
+    if (_isOnline) {
+      if (!isOnlineHost) return;
+      _multiplayerClient?.send({
+        'type': 'update_settings',
+        'requireCaptureBeforeHome': enabled,
+      });
+      return;
+    }
+    _requireCaptureBeforeHome = enabled;
+    notifyListeners();
+  }
+
+  void setBonusRollOnHomeEntry(bool enabled) {
+    if (_isOnline) {
+      if (!isOnlineHost) return;
+      _multiplayerClient?.send({
+        'type': 'update_settings',
+        'bonusRollOnHomeEntry': enabled,
+      });
+      return;
+    }
+    _bonusRollOnHomeEntry = enabled;
+    notifyListeners();
+  }
+
+  void setBotDifficulty(BotDifficulty difficulty) {
+    if (_isOnline) {
+      if (!isOnlineHost) return;
+      _multiplayerClient?.send({
+        'type': 'update_settings',
+        'botDifficulty': difficulty.name,
+      });
+      return;
+    }
+    _botDifficulty = difficulty;
+    notifyListeners();
+  }
+
+  bool _canTokenMoveSteps(LudoToken token, int steps) {
+    if (steps <= 0) return false;
+    if (token.color != currentPlayer.color) return false;
+    if (token.isFinished) return false;
+
+    if (token.isInYard) {
+      return steps == 6;
+    }
+
+    final int targetStep = token.stepIndex + steps;
+    if (targetStep > 56) return false;
+
+    if (targetStep > 50 &&
+        _requireCaptureBeforeHome &&
+        !hasPlayerCaptured(token.color)) {
+      return false;
+    }
+
+    return true;
+  }
+
+  int? bestStepsForToken(LudoToken token) {
+    if (isGameOver || _isAnimatingMove || !_hasRolledThisTurn) return null;
+    if (_remainingDice.isEmpty) return null;
+
+    if (!_useDoubleDice) {
+      final int steps = _remainingDice.first;
+      return _canTokenMoveSteps(token, steps) ? steps : null;
+    }
+
+    final int? explicitFace = selectedDieValue;
+    if (explicitFace != null &&
+        _remainingDice.contains(explicitFace) &&
+        _canTokenMoveSteps(token, explicitFace)) {
+      return explicitFace;
+    }
+
+    if (token.isInYard) {
+      return _remainingDice.contains(6) ? 6 : null;
+    }
+
+    for (final int die in _remainingDice) {
+      if (_canTokenMoveSteps(token, die) &&
+          _wouldCaptureEnemyWithSteps(token, die)) {
+        return die;
+      }
+    }
+
+    for (final int die in _remainingDice) {
+      if (_canTokenMoveSteps(token, die)) {
+        return die;
+      }
+    }
+
+    if (_remainingDice.length >= 2) {
+      final int sum = _remainingDice[0] + _remainingDice[1];
+      if (_canTokenMoveSteps(token, sum)) {
+        return sum;
+      }
+    }
+
+    return null;
+  }
+
+  bool canMoveToken(LudoToken token) {
+    return bestStepsForToken(token) != null;
+  }
+
+  List<LudoToken> get validTokensForCurrentTurn =>
+      currentPlayer.tokens.where(canMoveToken).toList();
+
+  void _consumeStepsFromPool(int stepsUsed) {
+    final int exactIndex = _remainingDice.indexOf(stepsUsed);
+    if (exactIndex >= 0) {
+      _remainingDice.removeAt(exactIndex);
+    } else if (_remainingDice.length >= 2 &&
+        _remainingDice[0] + _remainingDice[1] == stepsUsed) {
+      _remainingDice.clear();
+    } else if (_remainingDice.isNotEmpty) {
+      _remainingDice.removeAt(0);
+    }
+
+    if (_selectedDieIndex == 0 &&
+        (_dieOne == null || !_remainingDice.contains(_dieOne))) {
+      _selectedDieIndex = null;
+    } else if (_selectedDieIndex == 1 &&
+        (_dieTwo == null || !_remainingDice.contains(_dieTwo))) {
+      _selectedDieIndex = null;
+    }
+  }
+
+  void _handlePostRoll(List<LudoToken> movable, {required bool isBot}) {
+    if (movable.isEmpty) {
+      _botTimer = Timer(Duration(milliseconds: botDelayMs), () {
+        if (_isEditingSettings) return;
+        _finishTurnAfterDiceExhausted();
+      });
+      return;
+    }
+
+    if (isBot && !_isEditingSettings) {
+      _botTimer = Timer(Duration(milliseconds: botDelayMs), () {
+        if (_isEditingSettings) return;
+        final LudoToken chosen = _pickBotToken(movable);
+        selectToken(chosen, fromBot: true);
+      });
+      return;
+    }
+
+    if (!isBot && !_isEditingSettings && movable.length == 1) {
+      _botTimer = Timer(Duration(milliseconds: (botDelayMs * 0.6).round()), () {
+        if (_isEditingSettings || isGameOver || _isAnimatingMove) return;
+        selectToken(movable.first, fromBot: false);
+      });
+    }
+  }
+
+  void rollDice({bool fromBot = false}) {
+    if (_isOnline) {
+      if (fromBot || !canLocalHumanInteract || _hasRolledThisTurn || _isAnimatingMove) {
+        return;
+      }
+      _multiplayerClient?.send({'type': 'roll_dice'});
+      return;
+    }
+
+    if (isGameOver || _hasRolledThisTurn || _isAnimatingMove) return;
+    if (_isEditingSettings && !fromBot) return;
+    if (currentPlayer.isBot && !fromBot) return;
+
+    _botTimer?.cancel();
+    _selectedDieIndex = null;
+
+    if (_useDoubleDice) {
+      final int first = _rng.nextInt(6) + 1;
+      final int second = _rng.nextInt(6) + 1;
+      _dieOne = first;
+      _dieTwo = second;
+      _diceValue = first + second;
+
+      if (first == second) {
+        _consecutiveDoubles += 1;
+        if (_consecutiveDoubles >= 3) {
+          // Third consecutive doubles: dismiss the roll and pass turn.
+          _consecutiveDoubles = 0;
+          _turnEarnedBonus = false;
+          _remainingDice = [];
+          _hasRolledThisTurn = false;
+          _currentPlayerIndex = (_currentPlayerIndex + 1) % players.length;
+          notifyListeners();
+          if (!_isEditingSettings && !isGameOver && currentPlayer.isBot) {
+            _scheduleBotRoll(delayMs: botDelayMs);
+          }
+          return;
+        }
+      } else {
+        _consecutiveDoubles = 0;
+      }
+
+      _remainingDice = [first, second];
+    } else {
+      final int rolled = _rng.nextInt(6) + 1;
+      _dieOne = rolled;
+      _dieTwo = null;
+      _diceValue = rolled;
+      _consecutiveDoubles = 0;
+      _remainingDice = [rolled];
+    }
+
+    _hasRolledThisTurn = true;
+    notifyListeners();
+
+    final List<LudoToken> movable = validTokensForCurrentTurn;
+    _handlePostRoll(movable, isBot: currentPlayer.isBot);
+  }
+
+  LudoToken _pickBotToken(List<LudoToken> movable) {
+    switch (_botDifficulty) {
+      case BotDifficulty.beginner:
+        return _pickBeginnerToken(movable);
+      case BotDifficulty.medium:
+        return _pickScoredToken(movable, isHard: false);
+      case BotDifficulty.hard:
+        return _pickScoredToken(movable, isHard: true);
+    }
+  }
+
+  LudoToken _pickBeginnerToken(List<LudoToken> movable) {
+    for (final token in movable) {
+      final int? steps = bestStepsForToken(token);
+      if (steps != null && _wouldCaptureEnemyWithSteps(token, steps)) {
+        return token;
+      }
+    }
+
+    final List<LudoToken> onBoard =
+        movable.where((t) => !t.isInYard).toList();
+    if (onBoard.isNotEmpty) {
+      onBoard.sort((a, b) => b.stepIndex.compareTo(a.stepIndex));
+      return onBoard.first;
+    }
+
+    return movable.first;
+  }
+
+  LudoToken _pickScoredToken(List<LudoToken> movable, {required bool isHard}) {
+    final int activeTokens = currentPlayer.tokens
+        .where((t) => !t.isInYard && !t.isFinished)
+        .length;
+
+    LudoToken bestToken = movable.first;
+    double bestScore = double.negativeInfinity;
+
+    for (final token in movable) {
+      final int rolled = bestStepsForToken(token) ?? 1;
+      double score = 0;
+      final bool leavesYard = token.isInYard && rolled == 6;
+      final int nextStep = leavesYard ? 0 : token.stepIndex + rolled;
+
+      if (_wouldCaptureEnemyWithSteps(token, rolled)) {
+        score += isHard ? 140 : 105;
+        if (!hasPlayerCaptured(token.color) && _requireCaptureBeforeHome) {
+          score += 45;
+        }
+      }
+
+      if (nextStep == 56) {
+        score += isHard ? 120 : 95;
+        if (_bonusRollOnHomeEntry) {
+          score += 25;
+        }
+      }
+
+      if (leavesYard) {
+        if (activeTokens == 0) {
+          score += isHard ? 95 : 75;
+        } else if (activeTokens < 3) {
+          score += isHard ? 72 : 42;
+        } else {
+          score += isHard ? 35 : 12;
+        }
+      } else {
+        score += nextStep * (isHard ? 1.15 : 0.9);
+        if (nextStep > 50) {
+          score += isHard ? 55 : 40;
+        }
+      }
+
+      if (nextStep <= 50) {
+        final int targetTrackIndex =
+            (BoardCoordinates.startOffsetFor(token.color) + nextStep) %
+                BoardCoordinates.outerTrack.length;
+        if (BoardCoordinates.isSafeOuterTrackIndex(targetTrackIndex)) {
+          score += isHard ? 45 : 25;
+        } else {
+          final int threatCount = _countThreatsToTrackIndex(
+            targetTrackIndex,
+            movingColor: token.color,
+          );
+          if (threatCount > 0) {
+            score -= threatCount * (isHard ? 65 : 32);
+          }
+        }
+      }
+
+      if (isHard && !token.isInYard && token.stepIndex <= 50) {
+        final int? currentTrack =
+            BoardCoordinates.outerTrackIndexForToken(token);
+        if (currentTrack != null &&
+            !BoardCoordinates.isSafeOuterTrackIndex(currentTrack)) {
+          final int currentThreats = _countThreatsToTrackIndex(
+            currentTrack,
+            movingColor: token.color,
+          );
+          if (currentThreats > 0) {
+            score += currentThreats * 35;
+          }
+        }
+      }
+
+      score += _rng.nextDouble() * 2.5;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestToken = token;
+      }
+    }
+
+    return bestToken;
+  }
+
+  int _countThreatsToTrackIndex(
+    int targetTrackIndex, {
+    required LudoColor movingColor,
+  }) {
+    int threats = 0;
+    final int trackLen = BoardCoordinates.outerTrack.length;
+
+    for (final player in players) {
+      if (player.color == movingColor) continue;
+      for (final enemy in player.tokens) {
+        if (enemy.isInYard || enemy.isFinished || enemy.stepIndex > 50) {
+          continue;
+        }
+        final int? enemyTrack =
+            BoardCoordinates.outerTrackIndexForToken(enemy);
+        if (enemyTrack == null) continue;
+
+        final int distance =
+            (targetTrackIndex - enemyTrack + trackLen) % trackLen;
+        if (distance >= 1 && distance <= 6) {
+          threats++;
+        }
+      }
+    }
+    return threats;
+  }
+
+  bool _wouldCaptureEnemyWithSteps(LudoToken token, int steps) {
+    if (token.isInYard) return false;
+    final int nextStep = token.stepIndex + steps;
+    if (nextStep > 50) return false;
+
+    final int targetTrackIndex =
+        (BoardCoordinates.startOffsetFor(token.color) + nextStep) %
+            BoardCoordinates.outerTrack.length;
+    if (BoardCoordinates.isSafeOuterTrackIndex(targetTrackIndex)) {
+      return false;
+    }
+
+    for (final player in players) {
+      if (player.color == token.color) continue;
+      for (final enemy in player.tokens) {
+        if (!BoardCoordinates.canTokenBeCaptured(enemy)) continue;
+        final int? enemyTrack =
+            BoardCoordinates.outerTrackIndexForToken(enemy);
+        if (enemyTrack == targetTrackIndex) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  void selectToken(LudoToken token, {bool fromBot = false}) {
+    if (_isOnline) {
+      if (fromBot || !canLocalHumanInteract || bestStepsForToken(token) == null) {
+        return;
+      }
+      _multiplayerClient?.send({'type': 'move_token', 'tokenId': token.id});
+      return;
+    }
+
+    final int? rolled = bestStepsForToken(token);
+    if (rolled == null) return;
+    if (_isEditingSettings && !fromBot) return;
+    if (currentPlayer.isBot && !fromBot) return;
+
+    _botTimer?.cancel();
+    _stepTimer?.cancel();
+
+    final List<int> pathSteps = [];
+
+    if (token.isInYard && rolled == 6) {
+      pathSteps.add(0);
+    } else {
+      final int endStep = (token.stepIndex + rolled).clamp(0, 56);
+      for (int step = token.stepIndex + 1; step <= endStep; step++) {
+        pathSteps.add(step);
+      }
+    }
+
+    if (pathSteps.isEmpty) return;
+
+    _consumeStepsFromPool(rolled);
+    _isAnimatingMove = true;
+    notifyListeners();
+
+    int index = 0;
+    void tickStep() {
+      token.stepIndex = pathSteps[index];
+      notifyListeners();
+      index++;
+
+      if (index < pathSteps.length) {
+        _stepTimer = Timer(Duration(milliseconds: stepDurationMs), tickStep);
+      } else {
+        _isAnimatingMove = false;
+        _finishTokenMove(token);
+      }
+    }
+
+    tickStep();
+  }
+
+  void _triggerCaptureBurst(LudoToken attacker) {
+    final (row, col) = BoardCoordinates.gridPositionForToken(attacker);
+    _burstTimer?.cancel();
+    _activeCaptureBurst = CaptureBurstEvent(
+      id: _nextBurstId++,
+      attackerColor: attacker.color,
+      archetype: attacker.archetype,
+      row: row,
+      col: col,
+    );
+    notifyListeners();
+
+    _burstTimer = Timer(const Duration(milliseconds: 850), () {
+      _activeCaptureBurst = null;
+      notifyListeners();
+    });
+  }
+
+  bool _isDoublesRoll() {
+    return _useDoubleDice &&
+        _dieOne != null &&
+        _dieTwo != null &&
+        _dieOne == _dieTwo;
+  }
+
+  void _finishTokenMove(LudoToken token) {
+    final bool capturedOpponent = _captureOpponentsIfApplicable(token);
+    if (capturedOpponent) {
+      _hasCapturedOpponent[token.color] = true;
+      _triggerCaptureBurst(token);
+    }
+
+    final bool enteredHomeTriangle =
+        _bonusRollOnHomeEntry && token.isFinished;
+    if (capturedOpponent || enteredHomeTriangle) {
+      _turnEarnedBonus = true;
+    }
+
+    if (currentPlayer.hasWon) {
+      _winner = currentPlayer;
+      _remainingDice = [];
+      _selectedDieIndex = null;
+      _hasRolledThisTurn = true;
+      notifyListeners();
+      return;
+    }
+
+    // If remaining dice still have legal moves on this turn, continue using them
+    // while preserving `_turnEarnedBonus` for when the dice pool finishes.
+    if (_remainingDice.isNotEmpty && validTokensForCurrentTurn.isNotEmpty) {
+      notifyListeners();
+      final List<LudoToken> movable = validTokensForCurrentTurn;
+      _handlePostRoll(movable, isBot: currentPlayer.isBot);
+      return;
+    }
+
+    _finishTurnAfterDiceExhausted();
+  }
+
+  void _finishTurnAfterDiceExhausted() {
+    final bool grantBonus =
+        _turnEarnedBonus || (_isDoublesRoll() && _consecutiveDoubles < 3);
+
+    _remainingDice = [];
+    _selectedDieIndex = null;
+    _turnEarnedBonus = false;
+    _advanceTurn(grantBonusRoll: grantBonus);
+  }
+
+  bool _captureOpponentsIfApplicable(LudoToken movedToken) {
+    if (movedToken.isInYard ||
+        movedToken.isFinished ||
+        movedToken.stepIndex > 50) {
+      return false;
+    }
+
+    final int? targetTrackIndex =
+        BoardCoordinates.outerTrackIndexForToken(movedToken);
+    if (targetTrackIndex == null) return false;
+    if (BoardCoordinates.isSafeOuterTrackIndex(targetTrackIndex)) {
+      return false;
+    }
+
+    bool capturedAny = false;
+    for (final player in players) {
+      if (player.color == movedToken.color) continue;
+
+      for (final enemyToken in player.tokens) {
+        if (!BoardCoordinates.canTokenBeCaptured(enemyToken)) continue;
+        final int? enemyTrackIndex =
+            BoardCoordinates.outerTrackIndexForToken(enemyToken);
+        if (enemyTrackIndex == targetTrackIndex) {
+          enemyToken.stepIndex = -1;
+          capturedAny = true;
+        }
+      }
+    }
+    return capturedAny;
+  }
+
+  void _scheduleBotRoll({int? delayMs}) {
+    _botTimer?.cancel();
+    _botTimer = Timer(Duration(milliseconds: delayMs ?? botDelayMs), () {
+      if (!_isEditingSettings && !isGameOver && currentPlayer.isBot) {
+        rollDice(fromBot: true);
+      }
+    });
+  }
+
+  void _advanceTurn({required bool grantBonusRoll}) {
+    _hasRolledThisTurn = false;
+    _remainingDice = [];
+    _selectedDieIndex = null;
+    _turnEarnedBonus = false;
+    if (!grantBonusRoll) {
+      _consecutiveDoubles = 0;
+      _currentPlayerIndex = (_currentPlayerIndex + 1) % players.length;
+    }
+    notifyListeners();
+
+    if (!_isEditingSettings &&
+        !isGameOver &&
+        currentPlayer.isBot &&
+        !_hasRolledThisTurn) {
+      _scheduleBotRoll(delayMs: botDelayMs);
+    }
+  }
+
+  void setBotEnabled(LudoColor color, bool isBot) {
+    if (_isOnline) {
+      setOnlineSeatBot(color, isBot);
+      return;
+    }
+    for (final player in players) {
+      if (player.color == color) {
+        player.isBot = isBot;
+        break;
+      }
+    }
+
+    if (!isGameOver && !_hasRolledThisTurn && _diceValue == null) {
+      _currentPlayerIndex = _findHumanPlayerIndex();
+      notifyListeners();
+      if (!_isEditingSettings && currentPlayer.isBot) {
+        _scheduleBotRoll(delayMs: botDelayMs);
+      }
+      return;
+    }
+
+    notifyListeners();
+    if (!_isEditingSettings &&
+        !isGameOver &&
+        currentPlayer.color == color &&
+        currentPlayer.isBot &&
+        !_hasRolledThisTurn) {
+      _scheduleBotRoll(delayMs: botDelayMs);
+    }
+  }
+
+  void resetGame() {
+    if (_isOnline) {
+      if (isOnlineHost) {
+        _multiplayerClient?.send({'type': 'reset_game'});
+      }
+      return;
+    }
+    for (final player in players) {
+      for (final token in player.tokens) {
+        token.stepIndex = -1;
+      }
+    }
+    for (final color in LudoColor.values) {
+      _hasCapturedOpponent[color] = false;
+    }
+    _applyInitialTurnForHuman(scheduleBotIfNeeded: true);
+  }
+
+  @override
+  void dispose() {
+    _botTimer?.cancel();
+    _stepTimer?.cancel();
+    _burstTimer?.cancel();
+    _roomStateSub?.cancel();
+    _roomErrorSub?.cancel();
+    _leftRoomSub?.cancel();
+    _multiplayerClient?.removeListener(_onClientStatusChanged);
+    _multiplayerClient?.dispose();
+    super.dispose();
+  }
+}

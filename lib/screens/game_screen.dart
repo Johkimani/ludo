@@ -1,0 +1,897 @@
+import 'package:ludo_game/logic/board_coordinates.dart';
+import 'package:ludo_game/logic/game_controller.dart';
+import 'package:ludo_game/models/online_models.dart';
+import 'package:ludo_game/models/player.dart';
+import 'package:ludo_game/models/token.dart';
+import 'package:ludo_game/widgets/ludo_board.dart';
+import 'package:ludo_game/widgets/online_room_dialog.dart';
+import 'package:ludo_game/widgets/player_hud_card.dart';
+import 'package:material_ui/material_ui.dart';
+
+class GameScreen extends StatefulWidget {
+  const GameScreen({super.key});
+
+  @override
+  State<GameScreen> createState() => _GameScreenState();
+}
+
+class _GameScreenState extends State<GameScreen>
+    with SingleTickerProviderStateMixin {
+  late final GameController _controller = GameController();
+  late final AnimationController _celebrationController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  Player? _announcedWinner;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onControllerChanged);
+    _controller.onOnlineError = (message) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    };
+
+    final String? initialRoomCode =
+        MultiplayerServerConfig.initialRoomCodeFromUrl();
+    if (initialRoomCode != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _showOnlineRoomDialog(initialRoomCode: initialRoomCode);
+        }
+      });
+    }
+  }
+
+  Future<void> _showOnlineRoomDialog({String? initialRoomCode}) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => OnlineRoomDialog(
+        controller: _controller,
+        initialRoomCode: initialRoomCode,
+      ),
+    );
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) return;
+
+    final Player? winner = _controller.winner;
+    if (winner != null && _announcedWinner != winner) {
+      _announcedWinner = winner;
+      _celebrationController.repeat(reverse: true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _controller.winner != null) {
+          _showWinnerDialog(_controller.winner!);
+        }
+      });
+    } else if (winner == null && _announcedWinner != null) {
+      _announcedWinner = null;
+      _celebrationController.stop();
+      _celebrationController.reset();
+    }
+
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onControllerChanged);
+    _celebrationController.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Player _playerByColor(LudoColor color) {
+    return _controller.players.firstWhere((player) => player.color == color);
+  }
+
+  Future<void> _showWinnerDialog(Player winner) async {
+    final Color winnerColor = BoardCoordinates.primaryColor(winner.color);
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.emoji_events_rounded, color: winnerColor, size: 28),
+              const SizedBox(width: 10),
+              Text(
+                '${winner.name} Wins!',
+                style: TextStyle(
+                  color: winnerColor,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'All 4 ${winner.name} tokens reached the home triangle! Ready for another round?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('View Board'),
+            ),
+            if (!_controller.isOnline || _controller.isOnlineHost)
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: winnerColor),
+                onPressed: () {
+                  Navigator.of(dialogContext).pop();
+                  _controller.resetGame();
+                },
+                child: const Text('Play Again'),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _showBotSettingsDialog() async {
+    _controller.setEditingSettings(true);
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (context) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              final double maxContentHeight =
+                  MediaQuery.of(context).size.height * 0.68;
+
+              Widget sectionCard({required Widget child}) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F172A).withValues(alpha: 0.42),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.16),
+                    ),
+                  ),
+                  child: child,
+                );
+              }
+
+              Widget sectionLabel(String text, IconData icon) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 15, color: const Color(0xFFFCD34D)),
+                      const SizedBox(width: 6),
+                      Text(
+                        text.toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                          color: Color(0xFFFCD34D),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return Dialog(
+                backgroundColor: Colors.transparent,
+                insetPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 20,
+                ),
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxWidth: 440,
+                    maxHeight: maxContentHeight + 90,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF2563EB),
+                        Color(0xFF1E3A8A),
+                        Color(0xFF172554),
+                      ],
+                    ),
+                    border: Border.all(
+                      color: const Color(0xFFFCD34D),
+                      width: 2.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.45),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Header banner
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 10, 8),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [
+                                    Color(0xFFF59E0B),
+                                    Color(0xFFFBBF24),
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.tune,
+                                    size: 14,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                  SizedBox(width: 5),
+                                  Text(
+                                    'PLAYERS & RULES',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 0.7,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'Close',
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                color: Colors.white70,
+                                size: 20,
+                              ),
+                              onPressed: () => Navigator.of(context).pop(),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1, color: Colors.white24),
+                      // Scrollable body
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: maxContentHeight),
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                sectionLabel(
+                                  'Seats & Token Styles',
+                                  Icons.groups_rounded,
+                                ),
+                                ..._controller.players.map((player) {
+                                  final Color pColor =
+                                      BoardCoordinates.primaryColor(
+                                          player.color);
+                                  return sectionCard(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Container(
+                                              width: 12,
+                                              height: 12,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: pColor,
+                                                border: Border.all(
+                                                  color: Colors.white,
+                                                  width: 1.4,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                '${player.name.toUpperCase()} · ${player.isBot ? 'BOT' : 'HUMAN'}',
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
+                                            Switch(
+                                              value: player.isBot,
+                                              activeThumbColor:
+                                                  const Color(0xFFFBBF24),
+                                              activeTrackColor:
+                                                  pColor.withValues(alpha: 0.7),
+                                              onChanged: (value) {
+                                                _controller.setBotEnabled(
+                                                  player.color,
+                                                  value,
+                                                );
+                                                setDialogState(() {});
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            const Text(
+                                              'Token Style',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: Colors.white70,
+                                              ),
+                                            ),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFF1E3A8A),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                                border: Border.all(
+                                                  color: Colors.white24,
+                                                ),
+                                              ),
+                                              child: DropdownButtonHideUnderline(
+                                                child:
+                                                    DropdownButton<TokenArchetype>(
+                                                  isDense: true,
+                                                  dropdownColor:
+                                                      const Color(0xFF1E3A8A),
+                                                  style: const TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Colors.white,
+                                                  ),
+                                                  value: _controller
+                                                      .archetypeForColor(
+                                                          player.color),
+                                                  items: TokenArchetype.values
+                                                      .map((style) {
+                                                    return DropdownMenuItem(
+                                                      value: style,
+                                                      child: Text(
+                                                        style.name.toUpperCase(),
+                                                      ),
+                                                    );
+                                                  }).toList(),
+                                                  onChanged: (value) {
+                                                    if (value == null) return;
+                                                    _controller
+                                                        .setPlayerArchetype(
+                                                      player.color,
+                                                      value,
+                                                    );
+                                                    setDialogState(() {});
+                                                  },
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                }),
+                                sectionLabel(
+                                  'Bot Difficulty',
+                                  Icons.psychology_rounded,
+                                ),
+                                sectionCard(
+                                  child: SegmentedButton<BotDifficulty>(
+                                    style: SegmentedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF1E3A8A),
+                                      foregroundColor: Colors.white70,
+                                      selectedBackgroundColor:
+                                          const Color(0xFFFBBF24),
+                                      selectedForegroundColor:
+                                          const Color(0xFF0F172A),
+                                    ),
+                                    segments: const [
+                                      ButtonSegment(
+                                        value: BotDifficulty.beginner,
+                                        label: Text('Beginner'),
+                                      ),
+                                      ButtonSegment(
+                                        value: BotDifficulty.medium,
+                                        label: Text('Medium'),
+                                      ),
+                                      ButtonSegment(
+                                        value: BotDifficulty.hard,
+                                        label: Text('Hard'),
+                                      ),
+                                    ],
+                                    selected: {_controller.botDifficulty},
+                                    onSelectionChanged: (selection) {
+                                      _controller
+                                          .setBotDifficulty(selection.first);
+                                      setDialogState(() {});
+                                    },
+                                  ),
+                                ),
+                                sectionLabel(
+                                  'Play Speed',
+                                  Icons.speed_rounded,
+                                ),
+                                sectionCard(
+                                  child: SegmentedButton<GameSpeed>(
+                                    style: SegmentedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF1E3A8A),
+                                      foregroundColor: Colors.white70,
+                                      selectedBackgroundColor:
+                                          const Color(0xFFFBBF24),
+                                      selectedForegroundColor:
+                                          const Color(0xFF0F172A),
+                                    ),
+                                    segments: const [
+                                      ButtonSegment(
+                                        value: GameSpeed.slow,
+                                        label: Text('Slow'),
+                                      ),
+                                      ButtonSegment(
+                                        value: GameSpeed.normal,
+                                        label: Text('Normal'),
+                                      ),
+                                      ButtonSegment(
+                                        value: GameSpeed.fast,
+                                        label: Text('Fast'),
+                                      ),
+                                    ],
+                                    selected: {_controller.gameSpeed},
+                                    onSelectionChanged: (selection) {
+                                      _controller.setGameSpeed(selection.first);
+                                      setDialogState(() {});
+                                    },
+                                  ),
+                                ),
+                                sectionLabel(
+                                  'Match Rules',
+                                  Icons.rule_rounded,
+                                ),
+                                sectionCard(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SwitchListTile(
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        activeThumbColor:
+                                            const Color(0xFFFBBF24),
+                                        title: const Text(
+                                          'Double Dice',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        subtitle: const Text(
+                                          'Two dice side by side—pick which die to play first',
+                                          style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                        value: _controller.useDoubleDice,
+                                        onChanged: (value) {
+                                          _controller.setUseDoubleDice(value);
+                                          setDialogState(() {});
+                                        },
+                                      ),
+                                      const Divider(
+                                          height: 8, color: Colors.white12),
+                                      SwitchListTile(
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        activeThumbColor:
+                                            const Color(0xFFFBBF24),
+                                        title: const Text(
+                                          'Must capture before home',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        subtitle: const Text(
+                                          'Requires capturing an opponent before entering home stretch',
+                                          style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                        value:
+                                            _controller.requireCaptureBeforeHome,
+                                        onChanged: (value) {
+                                          _controller
+                                              .setRequireCaptureBeforeHome(
+                                                  value);
+                                          setDialogState(() {});
+                                        },
+                                      ),
+                                      const Divider(
+                                          height: 8, color: Colors.white12),
+                                      SwitchListTile(
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        activeThumbColor:
+                                            const Color(0xFFFBBF24),
+                                        title: const Text(
+                                          'Bonus roll on home entry',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        subtitle: const Text(
+                                          'Grants another roll when a token reaches the home triangle',
+                                          style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                        value: _controller.bonusRollOnHomeEntry,
+                                        onChanged: (value) {
+                                          _controller
+                                              .setBonusRollOnHomeEntry(value);
+                                          setDialogState(() {});
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1, color: Colors.white24),
+                      // Footer button
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFFBBF24),
+                              foregroundColor: const Color(0xFF0F172A),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: const Text(
+                              'DONE',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      if (mounted) {
+        _controller.setEditingSettings(false);
+      }
+    }
+  }
+
+  Widget _buildHudCard(LudoColor color, {required bool alignRight}) {
+    final Player player = _playerByColor(color);
+    final bool isCurrent = _controller.currentPlayer.color == color;
+    final bool canHumanInteract = isCurrent && _controller.canLocalHumanInteract;
+
+    return PlayerHudCard(
+      player: player,
+      isCurrentTurn: isCurrent,
+      alignRight: alignRight,
+      useDoubleDice: _controller.useDoubleDice,
+      diceValue: _controller.diceValue,
+      dieOne: _controller.dieOne,
+      dieTwo: _controller.dieTwo,
+      remainingDice: _controller.remainingDice,
+      selectedDieIndex: _controller.selectedDieIndex,
+      canRoll: canHumanInteract && !_controller.hasRolledThisTurn,
+      canPickDie: canHumanInteract &&
+          _controller.hasRolledThisTurn &&
+          !_controller.isAnimatingMove,
+      isLocalPlayer:
+          _controller.isOnline && _controller.localPlayerColor == color,
+      isOnlineMode: _controller.isOnline,
+      onRoll: _controller.rollDice,
+      onSelectDie: _controller.selectDieAt,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool canInteract = _controller.canLocalHumanInteract &&
+        _controller.hasRolledThisTurn &&
+        !_controller.isAnimatingMove;
+    final Player? winner = _controller.winner;
+    final bool showLobbyBanner = _controller.isOnline &&
+        _controller.onlinePhase == OnlineRoomPhase.lobby;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: _controller.isOnline
+            ? InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => _showOnlineRoomDialog(),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primaryContainer
+                        .withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.public_rounded, size: 16),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Room ${_controller.roomCode ?? ""}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : const Text(
+                'Ludo',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+              ),
+        actions: [
+          TextButton.icon(
+            onPressed: () => _showOnlineRoomDialog(),
+            icon: Icon(
+              _controller.isOnline ? Icons.groups_rounded : Icons.public_rounded,
+              size: 19,
+            ),
+            label: Text(_controller.isOnline ? 'Lobby' : 'Play Online'),
+          ),
+          IconButton(
+            tooltip: 'Players & Rules',
+            icon: const Icon(Icons.tune),
+            onPressed: _controller.isOnline
+                ? () => _showOnlineRoomDialog()
+                : _showBotSettingsDialog,
+          ),
+          IconButton(
+            tooltip: _controller.isOnline && !_controller.isOnlineHost
+                ? 'Only the host can restart'
+                : 'Restart Game',
+            icon: const Icon(Icons.refresh),
+            onPressed: (!_controller.isOnline || _controller.isOnlineHost)
+                ? _controller.resetGame
+                : null,
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final double bannerHeight =
+                  (winner != null ? 52.0 : 0.0) + (showLobbyBanner ? 48.0 : 0.0);
+              const double cardRowEstHeight = 62.0;
+              const double gapsHeight = 12.0;
+              final double availableBoardHeight =
+                  (constraints.maxHeight -
+                          bannerHeight -
+                          (cardRowEstHeight * 2) -
+                          gapsHeight)
+                      .clamp(120.0, constraints.maxHeight);
+              final double boardSize =
+                  constraints.maxWidth < availableBoardHeight
+                      ? constraints.maxWidth
+                      : availableBoardHeight;
+
+              return Center(
+                child: SizedBox(
+                  width: boardSize,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.max,
+                    children: [
+                      if (showLobbyBanner)
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E3A8A),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFFBBF24),
+                              width: 1.4,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.hourglass_top_rounded,
+                                color: Color(0xFFFBBF24),
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Room ${_controller.roomCode} · Lobby open',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: const Color(0xFFFBBF24),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                onPressed: () => _showOnlineRoomDialog(),
+                                child: Text(
+                                  _controller.isOnlineHost
+                                      ? 'Open & Start'
+                                      : 'Open Lobby',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (winner != null)
+                        AnimatedBuilder(
+                          animation: _celebrationController,
+                          builder: (context, child) {
+                            final double pulse =
+                                0.97 + 0.03 * _celebrationController.value;
+                            return Transform.scale(
+                              scale: pulse,
+                              child: child,
+                            );
+                          },
+                          child: Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: BoardCoordinates.primaryColor(winner.color)
+                                  .withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color:
+                                    BoardCoordinates.primaryColor(winner.color),
+                                width: 1.6,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.emoji_events_rounded,
+                                  color: BoardCoordinates.primaryColor(
+                                      winner.color),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '${winner.name} won the match!',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: BoardCoordinates.primaryColor(
+                                          winner.color),
+                                    ),
+                                  ),
+                                ),
+                                if (!_controller.isOnline ||
+                                    _controller.isOnlineHost)
+                                  TextButton(
+                                    onPressed: _controller.resetGame,
+                                    child: const Text('New Game'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _buildHudCard(LudoColor.red, alignRight: false),
+                          _buildHudCard(LudoColor.green, alignRight: true),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Expanded(
+                        child: Center(
+                          child: SizedBox(
+                            width: boardSize,
+                            height: boardSize,
+                            child: LudoBoard(
+                              tokens: _controller.allTokens,
+                              movableTokens: canInteract
+                                  ? _controller.validTokensForCurrentTurn
+                                      .toSet()
+                                  : const {},
+                              isMoving: _controller.isAnimatingMove,
+                              captureBurst: _controller.activeCaptureBurst,
+                              onTokenTap:
+                                  canInteract ? _controller.selectToken : null,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _buildHudCard(LudoColor.blue, alignRight: false),
+                          _buildHudCard(LudoColor.yellow, alignRight: true),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
