@@ -1,0 +1,12 @@
+.git/
+.dart_tool/
+.idea/
+build/
+android/
+ios/
+linux/
+macos/
+windows/
+test/
+server/.dart_tool/
+server/test/
