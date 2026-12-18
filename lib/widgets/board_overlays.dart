@@ -1,9 +1,12 @@
 import 'package:ludo_game/logic/board_coordinates.dart';
+import 'package:ludo_game/models/board_theme.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:material_ui/material_ui.dart';
 
 class BoardOverlays extends StatelessWidget {
-  const BoardOverlays({super.key});
+  final BoardTheme boardTheme;
+
+  const BoardOverlays({super.key, this.boardTheme = BoardTheme.classic});
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +24,8 @@ class BoardOverlays extends StatelessWidget {
             required double left,
             required double top,
           }) {
-            final Color primary = BoardCoordinates.primaryColor(color);
+            final Color teamColor = BoardCoordinates.primaryColor(color);
+            final Color primary = boardTheme.yardColor(teamColor);
             final double cardInset = cell * 0.85;
             final double cardSize = yardSize - cardInset * 2;
             final double slotDiameter = cell * 1.15;
@@ -35,11 +39,26 @@ class BoardOverlays extends StatelessWidget {
               height: yardSize,
               child: Stack(
                 children: [
-                  // Plain solid color block with no cell grid lines
+                  // Theme-tinted yard with a soft atmospheric motif.
                   Positioned.fill(
-                    child: Container(color: primary),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: boardTheme.yardGradient(teamColor),
+                        ),
+                      ),
+                      child: Center(
+                        child: Icon(
+                          boardTheme.yardMotifIcon,
+                          size: yardSize * 0.60,
+                          color: Colors.white.withValues(alpha: 0.11),
+                        ),
+                      ),
+                    ),
                   ),
-                  // White rounded yard card
+                  // Rounded yard card, adapted to the selected board world.
                   Positioned(
                     left: cardInset,
                     top: cardInset,
@@ -47,10 +66,10 @@ class BoardOverlays extends StatelessWidget {
                     height: cardSize,
                     child: Container(
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: boardTheme.yardCardColor,
                         borderRadius: BorderRadius.circular(cell * 1.15),
                         border: Border.all(
-                          color: Colors.black26,
+                          color: boardTheme.gridColor,
                           width: 1.0,
                         ),
                         boxShadow: const [
@@ -118,7 +137,7 @@ class BoardOverlays extends StatelessWidget {
                 width: centerSize,
                 height: centerSize,
                 child: CustomPaint(
-                  painter: _FinishTrianglesPainter(),
+                  painter: _FinishTrianglesPainter(boardTheme),
                 ),
               ),
             ],
@@ -130,6 +149,10 @@ class BoardOverlays extends StatelessWidget {
 }
 
 class _FinishTrianglesPainter extends CustomPainter {
+  final BoardTheme boardTheme;
+
+  const _FinishTrianglesPainter(this.boardTheme);
+
   @override
   void paint(Canvas canvas, Size size) {
     final Offset center = Offset(size.width / 2, size.height / 2);
@@ -148,7 +171,7 @@ class _FinishTrianglesPainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = Colors.black38
+          ..color = boardTheme.gridColor
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.0,
       );
@@ -156,8 +179,16 @@ class _FinishTrianglesPainter extends CustomPainter {
 
     drawTri(topLeft, bottomLeft, BoardCoordinates.primaryColor(LudoColor.red));
     drawTri(topLeft, topRight, BoardCoordinates.primaryColor(LudoColor.green));
-    drawTri(topRight, bottomRight, BoardCoordinates.primaryColor(LudoColor.yellow));
-    drawTri(bottomLeft, bottomRight, BoardCoordinates.primaryColor(LudoColor.blue));
+    drawTri(
+      topRight,
+      bottomRight,
+      BoardCoordinates.primaryColor(LudoColor.yellow),
+    );
+    drawTri(
+      bottomLeft,
+      bottomRight,
+      BoardCoordinates.primaryColor(LudoColor.blue),
+    );
   }
 
   @override

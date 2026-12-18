@@ -5,12 +5,7 @@ import 'package:ludo_game/logic/board_coordinates.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:material_ui/material_ui.dart';
 
-enum _TrackHeading {
-  right,
-  down,
-  left,
-  up,
-}
+enum _TrackHeading { right, down, left, up }
 
 class TokenFigurine extends StatefulWidget {
   final TokenArchetype archetype;
@@ -358,9 +353,9 @@ class _TokenFigurineState extends State<TokenFigurine>
           curve: Curves.easeOutSine,
         )
         .whenComplete(() {
-      if (!mounted || _isRepeating) return;
-      _isStepping = false;
-    });
+          if (!mounted || _isRepeating) return;
+          _isStepping = false;
+        });
   }
 
   @override
@@ -436,8 +431,7 @@ class _TokenFigurineState extends State<TokenFigurine>
         return 0.0;
       case TokenArchetype.reaper:
         if (_isStepping) {
-          return -widget.size *
-              (0.16 + 0.05 * math.sin(cycleT * math.pi * 2));
+          return -widget.size * (0.16 + 0.05 * math.sin(cycleT * math.pi * 2));
         }
         if (attackT > 0 && attackT < 1) {
           return -widget.size * 0.10 * math.sin(attackT * math.pi);
@@ -483,8 +477,9 @@ class _TokenFigurineState extends State<TokenFigurine>
     switch (widget.archetype) {
       case TokenArchetype.robot:
         if (!_isStepping) return null;
-        final double stomp =
-            math.pow(math.sin(cycleT * math.pi * 2).abs(), 8).toDouble();
+        final double stomp = math
+            .pow(math.sin(cycleT * math.pi * 2).abs(), 8)
+            .toDouble();
         return Positioned(
           bottom: -widget.size * 0.02,
           child: IgnorePointer(
@@ -606,14 +601,8 @@ class _TokenFigurineState extends State<TokenFigurine>
       // left arm is forward exactly when the right leg is.
       armLAngle = armSwingRad * swing;
       armRAngle = -armSwingRad * swing;
-      armLOffset = Offset(
-        0,
-        -widget.size * 0.05 * math.max(0.0, -swing),
-      );
-      armROffset = Offset(
-        0,
-        -widget.size * 0.05 * math.max(0.0, swing),
-      );
+      armLOffset = Offset(0, -widget.size * 0.05 * math.max(0.0, -swing));
+      armROffset = Offset(0, -widget.size * 0.05 * math.max(0.0, swing));
 
       // Two body rises per stride: the chest floats over the gathered legs
       // and drops as a foot plants.
@@ -931,31 +920,31 @@ class _TokenFigurineState extends State<TokenFigurine>
         return Transform.rotate(
           angle: cloakTilt,
           child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.center,
-              children: [
-                _buildArticulatedPart(
-                  assetPath: 'assets/tokens/parts/reaper_body.png',
-                  fallbackPath: widget.archetype.assetPath!,
-                  size: widget.size,
-                  pivot: Alignment.center,
-                  angle: 0,
-                  teamColor: teamColor,
-                  isMovable: widget.isMovable,
-                  pulseT: pulseT,
-                ),
-                _buildArticulatedPart(
-                  assetPath: 'assets/tokens/parts/reaper_scythe.png',
-                  fallbackPath: widget.archetype.assetPath!,
-                  size: widget.size,
-                  pivot: const Alignment(-0.32, 0.05),
-                  angle: scytheAngle,
-                  teamColor: teamColor,
-                  isMovable: widget.isMovable,
-                  pulseT: pulseT,
-                ),
-              ],
-            ),
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              _buildArticulatedPart(
+                assetPath: 'assets/tokens/parts/reaper_body.png',
+                fallbackPath: widget.archetype.assetPath!,
+                size: widget.size,
+                pivot: Alignment.center,
+                angle: 0,
+                teamColor: teamColor,
+                isMovable: widget.isMovable,
+                pulseT: pulseT,
+              ),
+              _buildArticulatedPart(
+                assetPath: 'assets/tokens/parts/reaper_scythe.png',
+                fallbackPath: widget.archetype.assetPath!,
+                size: widget.size,
+                pivot: const Alignment(-0.32, 0.05),
+                angle: scytheAngle,
+                teamColor: teamColor,
+                isMovable: widget.isMovable,
+                pulseT: pulseT,
+              ),
+            ],
+          ),
         );
 
       case TokenArchetype.dragon:
@@ -1036,14 +1025,17 @@ class _TokenFigurineState extends State<TokenFigurine>
         double hoverY = -widget.size * 0.05;
         double bankTilt = 0.0;
         if (_isStepping) {
-          hoverY = -widget.size * 0.12;
-          bankTilt = 0.12 * math.sin(cycleT * math.pi * 2);
+          // A smooth anti-gravity glide: subtle continuous bob and no gait-like
+          // rocking or trailing streaks.
+          final double glide = math.sin(cycleT * math.pi * 2);
+          hoverY = -widget.size * (0.15 + 0.025 * glide);
+          bankTilt = 0.025 * glide;
         } else if (isAttacking) {
           hoverY = -widget.size * 0.24 * math.sin(attackT * math.pi);
-          bankTilt = 0.12 * math.sin(attackT * math.pi * 4);
+          bankTilt = 0.08 * math.sin(attackT * math.pi * 4);
         } else if (widget.isMovable) {
           hoverY = -widget.size * (0.06 + 0.08 * pulseT);
-          bankTilt = 0.06 * (pulseT - 0.5);
+          bankTilt = 0.035 * (pulseT - 0.5);
         }
 
         return Transform.translate(
@@ -1090,7 +1082,9 @@ class _TokenFigurineState extends State<TokenFigurine>
       ]),
       builder: (context, child) {
         final double cycleT = _locomotionController.value;
-        final double turnT = Curves.easeOutCubic.transform(_turnController.value);
+        final double turnT = Curves.easeOutCubic.transform(
+          _turnController.value,
+        );
         _currentTheta = _fromTheta + (_targetTheta - _fromTheta) * turnT;
         _currentFlip = _fromFlip + (_targetFlip - _fromFlip) * turnT;
         // Ease of the current corner, used to bank into the turn.
@@ -1100,14 +1094,22 @@ class _TokenFigurineState extends State<TokenFigurine>
         final double pulseT = _pulseController.value;
 
         if (isClassic) {
-          final double arc = _isStepping ? math.sin(cycleT * math.pi * 2).abs() : 0.0;
+          final double arc = _isStepping
+              ? math.sin(cycleT * math.pi * 2).abs()
+              : 0.0;
           final double slam = (attackT > 0 && attackT < 1)
               ? math.sin(attackT * math.pi)
               : 0.0;
-          final double liftY = -widget.size *
-              (0.24 * arc + 0.20 * slam + (widget.isMovable ? 0.09 * pulseT : 0.0));
+          final double liftY =
+              -widget.size *
+              (0.24 * arc +
+                  0.20 * slam +
+                  (widget.isMovable ? 0.09 * pulseT : 0.0));
           final double sc =
-              1.0 + 0.10 * arc + 0.20 * slam + (widget.isMovable ? 0.06 * pulseT : 0.0);
+              1.0 +
+              0.10 * arc +
+              0.20 * slam +
+              (widget.isMovable ? 0.06 * pulseT : 0.0);
 
           return Transform.translate(
             offset: Offset(0, liftY),
@@ -1135,8 +1137,9 @@ class _TokenFigurineState extends State<TokenFigurine>
         // The figurine faces the way it travels: it rotates onto the track
         // heading, leans forward while it runs and banks into every corner.
         final bool followsTrack = _followsTrackHeading;
-        final double runLean =
-            _isStepping ? _forwardLeanSign * _forwardLeanAmount : 0.0;
+        final double runLean = _isStepping
+            ? _forwardLeanSign * _forwardLeanAmount
+            : 0.0;
         final double turnBank = _turnSign * _turnBankAmount * turnArc;
 
         Matrix4 bodyTransform = Matrix4.identity()..setEntry(3, 2, 0.0015);
@@ -1210,14 +1213,17 @@ class _TokenFigurineState extends State<TokenFigurine>
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: (widget.isMovable
-                                ? const Color(0xFFFDE047)
-                                : teamColor)
-                            .withValues(
-                          alpha: widget.isMovable
-                              ? (0.50 + 0.28 * pulseT)
-                              : (isAttacking || _isStepping ? 0.42 : 0.28),
-                        ),
+                        color:
+                            (widget.isMovable
+                                    ? const Color(0xFFFDE047)
+                                    : teamColor)
+                                .withValues(
+                                  alpha: widget.isMovable
+                                      ? (0.50 + 0.28 * pulseT)
+                                      : (isAttacking || _isStepping
+                                            ? 0.42
+                                            : 0.28),
+                                ),
                         blurRadius: widget.isMovable ? 12 : 7,
                         spreadRadius: widget.isMovable ? 2 : 0,
                       ),
@@ -1231,14 +1237,20 @@ class _TokenFigurineState extends State<TokenFigurine>
                   bottom: -widget.size * 0.01,
                   child: _dragonGroundShadow(),
                 ),
-              // Directional motion trail streaming behind the token along the track
-              if (_isStepping && widget.stepIndex >= 0)
+              // Directional motion trail for ground-running styles. The UFO
+              // glides cleanly without leaving a trace.
+              if (_isStepping &&
+                  widget.stepIndex >= 0 &&
+                  widget.archetype != TokenArchetype.ufo)
                 Positioned(
                   left: widget.size * (0.5 - dirX * 0.42) - widget.size * 0.14,
                   top: widget.size * (0.55 - dirY * 0.42) - widget.size * 0.06,
                   child: IgnorePointer(
                     child: Opacity(
-                      opacity: (0.75 * (1.0 - (cycleT * 2 % 1.0))).clamp(0.15, 0.75),
+                      opacity: (0.75 * (1.0 - (cycleT * 2 % 1.0))).clamp(
+                        0.15,
+                        0.75,
+                      ),
                       child: Transform.rotate(
                         angle: math.atan2(dirY, dirX),
                         child: Container(
@@ -1372,10 +1384,7 @@ class _Classic3DDisc extends StatelessWidget {
             colors: [lighter, color, darker],
             stops: const [0.0, 0.55, 1.0],
           ),
-          border: Border.all(
-            color: darker.withValues(alpha: 0.65),
-            width: 0.9,
-          ),
+          border: Border.all(color: darker.withValues(alpha: 0.65), width: 0.9),
         ),
         child: Align(
           alignment: const Alignment(-0.35, -0.38),

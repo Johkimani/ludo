@@ -1,5 +1,6 @@
 import 'package:ludo_game/logic/board_coordinates.dart';
 import 'package:ludo_game/logic/game_controller.dart';
+import 'package:ludo_game/models/board_theme.dart';
 import 'package:ludo_game/models/online_models.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
@@ -34,15 +35,15 @@ class _GameScreenState extends State<GameScreen>
     _controller.addListener(_onControllerChanged);
     _controller.onOnlineError = (message) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     };
     _controller.onOnlineNotice = (message) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     };
 
     final String? initialRoomCode =
@@ -288,7 +289,9 @@ class _GameScreenState extends State<GameScreen>
                       // Scrollable body
                       Flexible(
                         child: ConstrainedBox(
-                          constraints: BoxConstraints(maxHeight: maxContentHeight),
+                          constraints: BoxConstraints(
+                            maxHeight: maxContentHeight,
+                          ),
                           child: SingleChildScrollView(
                             padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
                             child: Column(
@@ -302,7 +305,8 @@ class _GameScreenState extends State<GameScreen>
                                 ..._controller.players.map((player) {
                                   final Color pColor =
                                       BoardCoordinates.primaryColor(
-                                          player.color);
+                                        player.color,
+                                      );
                                   return sectionCard(
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
@@ -334,10 +338,11 @@ class _GameScreenState extends State<GameScreen>
                                             ),
                                             Switch(
                                               value: player.isBot,
-                                              activeThumbColor:
-                                                  const Color(0xFFFBBF24),
-                                              activeTrackColor:
-                                                  pColor.withValues(alpha: 0.7),
+                                              activeThumbColor: const Color(
+                                                0xFFFBBF24,
+                                              ),
+                                              activeTrackColor: pColor
+                                                  .withValues(alpha: 0.7),
                                               onChanged: (value) {
                                                 _controller.setBotEnabled(
                                                   player.color,
@@ -364,7 +369,8 @@ class _GameScreenState extends State<GameScreen>
                                               color: player.color,
                                               selected: _controller
                                                   .archetypeForColor(
-                                                      player.color),
+                                                    player.color,
+                                                  ),
                                               onSelected: (value) {
                                                 _controller.setPlayerArchetype(
                                                   player.color,
@@ -406,6 +412,39 @@ class _GameScreenState extends State<GameScreen>
                                   );
                                 }),
                                 sectionLabel(
+                                  'Board Theme',
+                                  Icons.dashboard_customize_rounded,
+                                ),
+                                sectionCard(
+                                  child: Wrap(
+                                    spacing: 7,
+                                    runSpacing: 4,
+                                    children: BoardTheme.values.map((theme) {
+                                      final bool selected =
+                                          theme == _controller.boardTheme;
+                                      return ChoiceChip(
+                                        label: Text(theme.displayName),
+                                        selected: selected,
+                                        selectedColor: const Color(0xFFFBBF24),
+                                        backgroundColor: const Color(
+                                          0xFF1E3A8A,
+                                        ),
+                                        labelStyle: TextStyle(
+                                          color: selected
+                                              ? const Color(0xFF0F172A)
+                                              : Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                        onSelected: (_) {
+                                          _controller.setBoardTheme(theme);
+                                          setDialogState(() {});
+                                        },
+                                      );
+                                    }).toList(),
+                                  ),
+                                ),
+                                sectionLabel(
                                   'Bot Difficulty',
                                   Icons.psychology_rounded,
                                 ),
@@ -414,10 +453,12 @@ class _GameScreenState extends State<GameScreen>
                                     style: SegmentedButton.styleFrom(
                                       backgroundColor: const Color(0xFF1E3A8A),
                                       foregroundColor: Colors.white70,
-                                      selectedBackgroundColor:
-                                          const Color(0xFFFBBF24),
-                                      selectedForegroundColor:
-                                          const Color(0xFF0F172A),
+                                      selectedBackgroundColor: const Color(
+                                        0xFFFBBF24,
+                                      ),
+                                      selectedForegroundColor: const Color(
+                                        0xFF0F172A,
+                                      ),
                                     ),
                                     segments: const [
                                       ButtonSegment(
@@ -435,25 +476,25 @@ class _GameScreenState extends State<GameScreen>
                                     ],
                                     selected: {_controller.botDifficulty},
                                     onSelectionChanged: (selection) {
-                                      _controller
-                                          .setBotDifficulty(selection.first);
+                                      _controller.setBotDifficulty(
+                                        selection.first,
+                                      );
                                       setDialogState(() {});
                                     },
                                   ),
                                 ),
-                                sectionLabel(
-                                  'Play Speed',
-                                  Icons.speed_rounded,
-                                ),
+                                sectionLabel('Play Speed', Icons.speed_rounded),
                                 sectionCard(
                                   child: SegmentedButton<GameSpeed>(
                                     style: SegmentedButton.styleFrom(
                                       backgroundColor: const Color(0xFF1E3A8A),
                                       foregroundColor: Colors.white70,
-                                      selectedBackgroundColor:
-                                          const Color(0xFFFBBF24),
-                                      selectedForegroundColor:
-                                          const Color(0xFF0F172A),
+                                      selectedBackgroundColor: const Color(
+                                        0xFFFBBF24,
+                                      ),
+                                      selectedForegroundColor: const Color(
+                                        0xFF0F172A,
+                                      ),
                                     ),
                                     segments: const [
                                       ButtonSegment(
@@ -476,10 +517,7 @@ class _GameScreenState extends State<GameScreen>
                                     },
                                   ),
                                 ),
-                                sectionLabel(
-                                  'Match Rules',
-                                  Icons.rule_rounded,
-                                ),
+                                sectionLabel('Match Rules', Icons.rule_rounded),
                                 sectionCard(
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
@@ -487,8 +525,9 @@ class _GameScreenState extends State<GameScreen>
                                       SwitchListTile(
                                         dense: true,
                                         contentPadding: EdgeInsets.zero,
-                                        activeThumbColor:
-                                            const Color(0xFFFBBF24),
+                                        activeThumbColor: const Color(
+                                          0xFFFBBF24,
+                                        ),
                                         title: const Text(
                                           'Double Dice',
                                           style: TextStyle(
@@ -511,12 +550,15 @@ class _GameScreenState extends State<GameScreen>
                                         },
                                       ),
                                       const Divider(
-                                          height: 8, color: Colors.white12),
+                                        height: 8,
+                                        color: Colors.white12,
+                                      ),
                                       SwitchListTile(
                                         dense: true,
                                         contentPadding: EdgeInsets.zero,
-                                        activeThumbColor:
-                                            const Color(0xFFFBBF24),
+                                        activeThumbColor: const Color(
+                                          0xFFFBBF24,
+                                        ),
                                         title: const Text(
                                           'Must capture before home',
                                           style: TextStyle(
@@ -532,22 +574,26 @@ class _GameScreenState extends State<GameScreen>
                                             fontSize: 11,
                                           ),
                                         ),
-                                        value:
-                                            _controller.requireCaptureBeforeHome,
+                                        value: _controller
+                                            .requireCaptureBeforeHome,
                                         onChanged: (value) {
                                           _controller
                                               .setRequireCaptureBeforeHome(
-                                                  value);
+                                                value,
+                                              );
                                           setDialogState(() {});
                                         },
                                       ),
                                       const Divider(
-                                          height: 8, color: Colors.white12),
+                                        height: 8,
+                                        color: Colors.white12,
+                                      ),
                                       SwitchListTile(
                                         dense: true,
                                         contentPadding: EdgeInsets.zero,
-                                        activeThumbColor:
-                                            const Color(0xFFFBBF24),
+                                        activeThumbColor: const Color(
+                                          0xFFFBBF24,
+                                        ),
                                         title: const Text(
                                           'Bonus roll on home entry',
                                           style: TextStyle(
@@ -565,13 +611,16 @@ class _GameScreenState extends State<GameScreen>
                                         ),
                                         value: _controller.bonusRollOnHomeEntry,
                                         onChanged: (value) {
-                                          _controller
-                                              .setBonusRollOnHomeEntry(value);
+                                          _controller.setBonusRollOnHomeEntry(
+                                            value,
+                                          );
                                           setDialogState(() {});
                                         },
                                       ),
                                       const Divider(
-                                          height: 10, color: Colors.white12),
+                                        height: 10,
+                                        color: Colors.white12,
+                                      ),
                                       Row(
                                         mainAxisAlignment:
                                             MainAxisAlignment.spaceBetween,
@@ -644,7 +693,8 @@ class _GameScreenState extends State<GameScreen>
   Widget _buildHudCard(LudoColor color, {required bool alignRight}) {
     final Player player = _playerByColor(color);
     final bool isCurrent = _controller.currentPlayer.color == color;
-    final bool canHumanInteract = isCurrent && _controller.canLocalHumanInteract;
+    final bool canHumanInteract =
+        isCurrent && _controller.canLocalHumanInteract;
 
     return PlayerHudCard(
       player: player,
@@ -657,7 +707,8 @@ class _GameScreenState extends State<GameScreen>
       remainingDice: _controller.remainingDice,
       selectedDieIndex: _controller.selectedDieIndex,
       canRoll: canHumanInteract && !_controller.hasRolledThisTurn,
-      canPickDie: canHumanInteract &&
+      canPickDie:
+          canHumanInteract &&
           _controller.hasRolledThisTurn &&
           !_controller.isAnimatingMove,
       isLocalPlayer:
@@ -670,11 +721,13 @@ class _GameScreenState extends State<GameScreen>
 
   @override
   Widget build(BuildContext context) {
-    final bool canInteract = _controller.canLocalHumanInteract &&
+    final bool canInteract =
+        _controller.canLocalHumanInteract &&
         _controller.hasRolledThisTurn &&
         !_controller.isAnimatingMove;
     final Player? winner = _controller.winner;
-    final bool showLobbyBanner = _controller.isOnline &&
+    final bool showLobbyBanner =
+        _controller.isOnline &&
         _controller.onlinePhase == OnlineRoomPhase.lobby;
 
     return Scaffold(
@@ -689,10 +742,9 @@ class _GameScreenState extends State<GameScreen>
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .primaryContainer
-                        .withValues(alpha: 0.7),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.primaryContainer.withValues(alpha: 0.7),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Row(
@@ -719,7 +771,9 @@ class _GameScreenState extends State<GameScreen>
           TextButton.icon(
             onPressed: () => _showOnlineRoomDialog(),
             icon: Icon(
-              _controller.isOnline ? Icons.groups_rounded : Icons.public_rounded,
+              _controller.isOnline
+                  ? Icons.groups_rounded
+                  : Icons.public_rounded,
               size: 19,
             ),
             label: Text(_controller.isOnline ? 'Lobby' : 'Play Online'),
@@ -748,7 +802,8 @@ class _GameScreenState extends State<GameScreen>
           child: LayoutBuilder(
             builder: (context, constraints) {
               final double bannerHeight =
-                  (winner != null ? 52.0 : 0.0) + (showLobbyBanner ? 48.0 : 0.0);
+                  (winner != null ? 52.0 : 0.0) +
+                  (showLobbyBanner ? 48.0 : 0.0);
               const double cardRowEstHeight = 62.0;
               const double gapsHeight = 12.0;
               final double availableBoardHeight =
@@ -759,8 +814,8 @@ class _GameScreenState extends State<GameScreen>
                       .clamp(120.0, constraints.maxHeight);
               final double boardSize =
                   constraints.maxWidth < availableBoardHeight
-                      ? constraints.maxWidth
-                      : availableBoardHeight;
+                  ? constraints.maxWidth
+                  : availableBoardHeight;
 
               return Center(
                 child: SizedBox(
@@ -823,10 +878,7 @@ class _GameScreenState extends State<GameScreen>
                           builder: (context, child) {
                             final double pulse =
                                 0.97 + 0.03 * _celebrationController.value;
-                            return Transform.scale(
-                              scale: pulse,
-                              child: child,
-                            );
+                            return Transform.scale(scale: pulse, child: child);
                           },
                           child: Container(
                             width: double.infinity,
@@ -836,12 +888,14 @@ class _GameScreenState extends State<GameScreen>
                               vertical: 8,
                             ),
                             decoration: BoxDecoration(
-                              color: BoardCoordinates.primaryColor(winner.color)
-                                  .withValues(alpha: 0.16),
+                              color: BoardCoordinates.primaryColor(
+                                winner.color,
+                              ).withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
-                                color:
-                                    BoardCoordinates.primaryColor(winner.color),
+                                color: BoardCoordinates.primaryColor(
+                                  winner.color,
+                                ),
                                 width: 1.6,
                               ),
                             ),
@@ -850,7 +904,8 @@ class _GameScreenState extends State<GameScreen>
                                 Icon(
                                   Icons.emoji_events_rounded,
                                   color: BoardCoordinates.primaryColor(
-                                      winner.color),
+                                    winner.color,
+                                  ),
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
@@ -859,7 +914,8 @@ class _GameScreenState extends State<GameScreen>
                                     style: TextStyle(
                                       fontWeight: FontWeight.w800,
                                       color: BoardCoordinates.primaryColor(
-                                          winner.color),
+                                        winner.color,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -887,15 +943,17 @@ class _GameScreenState extends State<GameScreen>
                             width: boardSize,
                             height: boardSize,
                             child: LudoBoard(
+                              boardTheme: _controller.boardTheme,
                               tokens: _controller.allTokens,
                               movableTokens: canInteract
                                   ? _controller.validTokensForCurrentTurn
-                                      .toSet()
+                                        .toSet()
                                   : const {},
                               isMoving: _controller.isAnimatingMove,
                               captureBurst: _controller.activeCaptureBurst,
-                              onTokenTap:
-                                  canInteract ? _controller.selectToken : null,
+                              onTokenTap: canInteract
+                                  ? _controller.selectToken
+                                  : null,
                             ),
                           ),
                         ),

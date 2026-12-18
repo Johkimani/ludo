@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:ludo_game/logic/board_coordinates.dart';
+import 'package:ludo_game/models/board_theme.dart';
 import 'package:ludo_game/models/cosmetics.dart';
 import 'package:ludo_game/models/online_models.dart';
 import 'package:ludo_game/models/player.dart';
@@ -9,17 +10,9 @@ import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/services/client_identity.dart';
 import 'package:ludo_game/services/multiplayer_client.dart';
 
-enum BotDifficulty {
-  beginner,
-  medium,
-  hard,
-}
+enum BotDifficulty { beginner, medium, hard }
 
-enum GameSpeed {
-  slow,
-  normal,
-  fast,
-}
+enum GameSpeed { slow, normal, fast }
 
 class GameController extends ChangeNotifier {
   final Random _rng;
@@ -52,6 +45,7 @@ class GameController extends ChangeNotifier {
   BotDifficulty _botDifficulty = BotDifficulty.medium;
   GameSpeed _gameSpeed = GameSpeed.normal;
   DiceStyle _diceStyle = DiceStyle.classic;
+  BoardTheme _boardTheme = BoardTheme.classic;
   Player? _winner;
   CaptureBurstEvent? _activeCaptureBurst;
 
@@ -81,7 +75,7 @@ class GameController extends ChangeNotifier {
   void Function(String message)? onOnlineNotice;
 
   GameController({MultiplayerClient? multiplayerClient, Random? rng})
-      : _rng = rng ?? Random() {
+    : _rng = rng ?? Random() {
     if (multiplayerClient != null) {
       attachMultiplayerClient(multiplayerClient);
     }
@@ -347,8 +341,9 @@ class GameController extends ChangeNotifier {
         );
         seat.diceStyle = DiceStyle.tryParse(item['diceStyle'] as String?);
 
-        final TokenArchetype archetype =
-            _parseArchetype(item['archetype'] as String?);
+        final TokenArchetype archetype = _parseArchetype(
+          item['archetype'] as String?,
+        );
         final dynamic rawTokens = item['tokens'];
         if (rawTokens is List) {
           for (final rawToken in rawTokens) {
@@ -366,8 +361,9 @@ class GameController extends ChangeNotifier {
       }
     }
 
-    final LudoColor? currentColor =
-        _parseColor(snapshot['currentPlayerColor'] as String?);
+    final LudoColor? currentColor = _parseColor(
+      snapshot['currentPlayerColor'] as String?,
+    );
     if (currentColor != null) {
       final int idx = players.indexWhere((p) => p.color == currentColor);
       if (idx >= 0) _currentPlayerIndex = idx;
@@ -402,8 +398,9 @@ class GameController extends ChangeNotifier {
           (rawSettings['requireCaptureBeforeHome'] as bool?) ?? false;
       _bonusRollOnHomeEntry =
           (rawSettings['bonusRollOnHomeEntry'] as bool?) ?? false;
-      _botDifficulty =
-          _parseBotDifficulty(rawSettings['botDifficulty'] as String?);
+      _botDifficulty = _parseBotDifficulty(
+        rawSettings['botDifficulty'] as String?,
+      );
       _gameSpeed = _parseGameSpeed(rawSettings['gameSpeed'] as String?);
       _diceStyle = DiceStyle.tryParse(rawSettings['diceStyle'] as String?);
       for (final seat in players) {
@@ -411,16 +408,18 @@ class GameController extends ChangeNotifier {
       }
     }
 
-    final LudoColor? winnerColor =
-        _parseColor(snapshot['winnerColor'] as String?);
+    final LudoColor? winnerColor = _parseColor(
+      snapshot['winnerColor'] as String?,
+    );
     _winner = winnerColor == null
         ? null
         : players.firstWhere((p) => p.color == winnerColor);
 
     final dynamic rawBurst = snapshot['captureBurst'];
     if (rawBurst is Map<String, dynamic>) {
-      final LudoColor? attacker =
-          _parseColor(rawBurst['attackerColor'] as String?);
+      final LudoColor? attacker = _parseColor(
+        rawBurst['attackerColor'] as String?,
+      );
       if (attacker != null) {
         _activeCaptureBurst = CaptureBurstEvent(
           id: (rawBurst['id'] as int?) ?? _nextBurstId++,
@@ -484,6 +483,7 @@ class GameController extends ChangeNotifier {
   BotDifficulty get botDifficulty => _botDifficulty;
   GameSpeed get gameSpeed => _gameSpeed;
   DiceStyle get diceStyle => _diceStyle;
+  BoardTheme get boardTheme => _boardTheme;
   Player? get winner => _winner;
   bool get isGameOver => _winner != null;
   CaptureBurstEvent? get activeCaptureBurst => _activeCaptureBurst;
@@ -532,7 +532,8 @@ class GameController extends ChangeNotifier {
     return options;
   }
 
-  bool hasPlayerCaptured(LudoColor color) => _hasCapturedOpponent[color] ?? false;
+  bool hasPlayerCaptured(LudoColor color) =>
+      _hasCapturedOpponent[color] ?? false;
 
   List<LudoToken> get allTokens => players
       .where((player) => player.isActive)
@@ -590,6 +591,11 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setBoardTheme(BoardTheme theme) {
+    _boardTheme = theme;
+    notifyListeners();
+  }
+
   void setDiceStyle(DiceStyle style) {
     if (_isOnline) {
       if (!isOnlineHost) return;
@@ -621,7 +627,10 @@ class GameController extends ChangeNotifier {
       return;
     }
 
-    if (!_useDoubleDice || !_hasRolledThisTurn || _isAnimatingMove || isGameOver) {
+    if (!_useDoubleDice ||
+        !_hasRolledThisTurn ||
+        _isAnimatingMove ||
+        isGameOver) {
       return;
     }
     if (index != 0 && index != 1) return;
@@ -781,7 +790,38 @@ class GameController extends ChangeNotifier {
       return false;
     }
 
-    return true;
+    return !_crossesOpponentBarricade(token, steps);
+  }
+
+  /// An opponent's same-color stack of two or more tokens on a non-safe outer
+  /// square blocks the route: a move may neither land on nor pass through it.
+  bool _crossesOpponentBarricade(LudoToken token, int steps) {
+    if (token.isInYard || token.stepIndex > 50 || steps <= 0) return false;
+
+    final int lastOuterStep = (token.stepIndex + steps).clamp(0, 50).toInt();
+    for (int step = token.stepIndex + 1; step <= lastOuterStep; step++) {
+      final int trackIndex =
+          (BoardCoordinates.startOffsetFor(token.color) + step) %
+          BoardCoordinates.outerTrack.length;
+      if (_isOpponentBarricadeAt(trackIndex, token.color)) return true;
+    }
+    return false;
+  }
+
+  bool _isOpponentBarricadeAt(int trackIndex, LudoColor movingColor) {
+    if (BoardCoordinates.isSafeOuterTrackIndex(trackIndex)) return false;
+
+    for (final player in players) {
+      if (player.color == movingColor) continue;
+      int stackCount = 0;
+      for (final token in player.tokens) {
+        if (BoardCoordinates.outerTrackIndexForToken(token) == trackIndex &&
+            ++stackCount >= 2) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   int? bestStepsForToken(LudoToken token) {
@@ -882,7 +922,10 @@ class GameController extends ChangeNotifier {
 
   void rollDice({bool fromBot = false}) {
     if (_isOnline) {
-      if (fromBot || !canLocalHumanInteract || _hasRolledThisTurn || _isAnimatingMove) {
+      if (fromBot ||
+          !canLocalHumanInteract ||
+          _hasRolledThisTurn ||
+          _isAnimatingMove) {
         return;
       }
       _multiplayerClient?.send({'type': 'roll_dice'});
@@ -958,8 +1001,7 @@ class GameController extends ChangeNotifier {
       }
     }
 
-    final List<LudoToken> onBoard =
-        movable.where((t) => !t.isInYard).toList();
+    final List<LudoToken> onBoard = movable.where((t) => !t.isInYard).toList();
     if (onBoard.isNotEmpty) {
       onBoard.sort((a, b) => b.stepIndex.compareTo(a.stepIndex));
       return onBoard.first;
@@ -1014,7 +1056,7 @@ class GameController extends ChangeNotifier {
       if (nextStep <= 50) {
         final int targetTrackIndex =
             (BoardCoordinates.startOffsetFor(token.color) + nextStep) %
-                BoardCoordinates.outerTrack.length;
+            BoardCoordinates.outerTrack.length;
         if (BoardCoordinates.isSafeOuterTrackIndex(targetTrackIndex)) {
           score += isHard ? 45 : 25;
         } else {
@@ -1029,8 +1071,9 @@ class GameController extends ChangeNotifier {
       }
 
       if (isHard && !token.isInYard && token.stepIndex <= 50) {
-        final int? currentTrack =
-            BoardCoordinates.outerTrackIndexForToken(token);
+        final int? currentTrack = BoardCoordinates.outerTrackIndexForToken(
+          token,
+        );
         if (currentTrack != null &&
             !BoardCoordinates.isSafeOuterTrackIndex(currentTrack)) {
           final int currentThreats = _countThreatsToTrackIndex(
@@ -1067,8 +1110,7 @@ class GameController extends ChangeNotifier {
         if (enemy.isInYard || enemy.isFinished || enemy.stepIndex > 50) {
           continue;
         }
-        final int? enemyTrack =
-            BoardCoordinates.outerTrackIndexForToken(enemy);
+        final int? enemyTrack = BoardCoordinates.outerTrackIndexForToken(enemy);
         if (enemyTrack == null) continue;
 
         final int distance =
@@ -1088,8 +1130,9 @@ class GameController extends ChangeNotifier {
 
     final int targetTrackIndex =
         (BoardCoordinates.startOffsetFor(token.color) + nextStep) %
-            BoardCoordinates.outerTrack.length;
-    if (BoardCoordinates.isSafeOuterTrackIndex(targetTrackIndex)) {
+        BoardCoordinates.outerTrack.length;
+    if (BoardCoordinates.isSafeOuterTrackIndex(targetTrackIndex) ||
+        _isOpponentBarricadeAt(targetTrackIndex, token.color)) {
       return false;
     }
 
@@ -1097,8 +1140,7 @@ class GameController extends ChangeNotifier {
       if (player.color == token.color) continue;
       for (final enemy in player.tokens) {
         if (!BoardCoordinates.canTokenBeCaptured(enemy)) continue;
-        final int? enemyTrack =
-            BoardCoordinates.outerTrackIndexForToken(enemy);
+        final int? enemyTrack = BoardCoordinates.outerTrackIndexForToken(enemy);
         if (enemyTrack == targetTrackIndex) {
           return true;
         }
@@ -1109,7 +1151,9 @@ class GameController extends ChangeNotifier {
 
   void selectToken(LudoToken token, {bool fromBot = false}) {
     if (_isOnline) {
-      if (fromBot || !canLocalHumanInteract || bestStepsForToken(token) == null) {
+      if (fromBot ||
+          !canLocalHumanInteract ||
+          bestStepsForToken(token) == null) {
         return;
       }
       _multiplayerClient?.send({'type': 'move_token', 'tokenId': token.id});
@@ -1190,8 +1234,7 @@ class GameController extends ChangeNotifier {
       _triggerCaptureBurst(token);
     }
 
-    final bool enteredHomeTriangle =
-        _bonusRollOnHomeEntry && token.isFinished;
+    final bool enteredHomeTriangle = _bonusRollOnHomeEntry && token.isFinished;
     if (capturedOpponent || enteredHomeTriangle) {
       _turnEarnedBonus = true;
     }
@@ -1237,10 +1280,12 @@ class GameController extends ChangeNotifier {
       return false;
     }
 
-    final int? targetTrackIndex =
-        BoardCoordinates.outerTrackIndexForToken(movedToken);
+    final int? targetTrackIndex = BoardCoordinates.outerTrackIndexForToken(
+      movedToken,
+    );
     if (targetTrackIndex == null) return false;
-    if (BoardCoordinates.isSafeOuterTrackIndex(targetTrackIndex)) {
+    if (BoardCoordinates.isSafeOuterTrackIndex(targetTrackIndex) ||
+        _isOpponentBarricadeAt(targetTrackIndex, movedToken.color)) {
       return false;
     }
 
@@ -1250,8 +1295,9 @@ class GameController extends ChangeNotifier {
 
       for (final enemyToken in player.tokens) {
         if (!BoardCoordinates.canTokenBeCaptured(enemyToken)) continue;
-        final int? enemyTrackIndex =
-            BoardCoordinates.outerTrackIndexForToken(enemyToken);
+        final int? enemyTrackIndex = BoardCoordinates.outerTrackIndexForToken(
+          enemyToken,
+        );
         if (enemyTrackIndex == targetTrackIndex) {
           enemyToken.stepIndex = -1;
           capturedAny = true;

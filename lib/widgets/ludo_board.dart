@@ -1,4 +1,5 @@
 import 'package:ludo_game/logic/board_coordinates.dart';
+import 'package:ludo_game/models/board_theme.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/widgets/board_cell.dart';
 import 'package:ludo_game/widgets/board_overlays.dart';
@@ -7,6 +8,7 @@ import 'package:ludo_game/widgets/token_figurine.dart';
 import 'package:material_ui/material_ui.dart';
 
 class LudoBoard extends StatelessWidget {
+  final BoardTheme boardTheme;
   final List<LudoToken> tokens;
   final Set<LudoToken> movableTokens;
   final bool isMoving;
@@ -15,6 +17,7 @@ class LudoBoard extends StatelessWidget {
 
   const LudoBoard({
     super.key,
+    this.boardTheme = BoardTheme.classic,
     this.tokens = const [],
     this.movableTokens = const {},
     this.isMoving = false,
@@ -40,12 +43,34 @@ class LudoBoard extends StatelessWidget {
       cellGroups.putIfAbsent((r, c), () => []).add(token);
     }
 
+    final List<({int row, int col, LudoColor color})> barricades = [];
+    for (final entry in cellGroups.entries) {
+      final Map<LudoColor, List<LudoToken>> stacksByColor = {};
+      for (final token in entry.value) {
+        final int? trackIndex = BoardCoordinates.outerTrackIndexForToken(token);
+        if (trackIndex == null ||
+            BoardCoordinates.isSafeOuterTrackIndex(trackIndex)) {
+          continue;
+        }
+        stacksByColor.putIfAbsent(token.color, () => []).add(token);
+      }
+      for (final stack in stacksByColor.entries) {
+        if (stack.value.length >= 2) {
+          barricades.add((
+            row: entry.key.$1,
+            col: entry.key.$2,
+            color: stack.key,
+          ));
+        }
+      }
+    }
+
     return AspectRatio(
       aspectRatio: 1,
       child: Container(
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
-          color: const Color(0xFF1E293B),
+          color: boardTheme.frameColor,
           borderRadius: BorderRadius.circular(14),
           boxShadow: const [
             BoxShadow(
@@ -60,15 +85,17 @@ class LudoBoard extends StatelessWidget {
             final double cellSize = constraints.maxWidth / gridSize;
 
             final List<
-                ({
-                  LudoToken token,
-                  double left,
-                  double top,
-                  double size,
-                  double hitSize,
-                  bool isMovable,
-                  int? captureAttackId,
-                })> laidOut = [];
+              ({
+                LudoToken token,
+                double left,
+                double top,
+                double size,
+                double hitSize,
+                bool isMovable,
+                int? captureAttackId,
+              })
+            >
+            laidOut = [];
 
             for (final token in tokens) {
               final bool isMovable = movableTokens.contains(token);
@@ -107,8 +134,11 @@ class LudoBoard extends StatelessWidget {
                 final double cellCenterY = row * cellSize + cellSize * 0.5;
 
                 if (isStacked) {
-                  final (ox, oy) = _stackOffsets[
-                      stackIndex.clamp(0, _stackOffsets.length - 1)];
+                  final (ox, oy) =
+                      _stackOffsets[stackIndex.clamp(
+                        0,
+                        _stackOffsets.length - 1,
+                      )];
                   baseCenterX = cellCenterX + ox * cellSize;
                   baseCenterY = cellCenterY + oy * cellSize;
                 } else {
@@ -119,7 +149,10 @@ class LudoBoard extends StatelessWidget {
 
               final double size = isFigurine ? baseSize * 1.48 : baseSize;
               final double hitSize = isMovable
-                  ? (size > cellSize * 1.35 ? size : cellSize * 1.35).clamp(38.0, 76.0)
+                  ? (size > cellSize * 1.35 ? size : cellSize * 1.35).clamp(
+                      38.0,
+                      76.0,
+                    )
                   : size;
               final double left = baseCenterX - size * 0.5;
               final double top = isFigurine
@@ -155,17 +188,20 @@ class LudoBoard extends StatelessWidget {
                 GridView.builder(
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: gridSize * gridSize,
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: gridSize,
                   ),
                   itemBuilder: (context, index) {
                     final int row = index ~/ gridSize;
                     final int col = index % gridSize;
-                    return BoardCell(row: row, col: col);
+                    return BoardCell(
+                      row: row,
+                      col: col,
+                      boardTheme: boardTheme,
+                    );
                   },
                 ),
-                const BoardOverlays(),
+                BoardOverlays(boardTheme: boardTheme),
                 ...laidOut.map((item) {
                   final LudoToken token = item.token;
                   final double pad = (item.hitSize - item.size) * 0.5;
@@ -203,6 +239,34 @@ class LudoBoard extends StatelessWidget {
                               captureAttackId: item.captureAttackId,
                             ),
                           ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+                ...barricades.map((barrier) {
+                  final Color barrierColor = BoardCoordinates.primaryColor(
+                    barrier.color,
+                  );
+                  return Positioned(
+                    left: (barrier.col + 1) * cellSize - 20,
+                    top: barrier.row * cellSize + 2,
+                    child: IgnorePointer(
+                      child: Container(
+                        width: 18,
+                        height: 15,
+                        decoration: BoxDecoration(
+                          color: barrierColor,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.white, width: 1),
+                          boxShadow: const [
+                            BoxShadow(color: Colors.black45, blurRadius: 3),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.block_rounded,
+                          size: 10,
+                          color: Colors.white,
                         ),
                       ),
                     ),

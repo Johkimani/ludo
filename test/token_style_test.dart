@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ludo_game/models/board_theme.dart';
 import 'package:ludo_game/models/cosmetics.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/widgets/capture_combat_fx.dart';
@@ -31,7 +32,32 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(TokenFigurine), findsNWidgets(TokenArchetype.values.length));
+    expect(
+      find.byType(TokenFigurine),
+      findsNWidgets(TokenArchetype.values.length),
+    );
+  });
+
+  testWidgets('all selectable board themes render without errors', (
+    WidgetTester tester,
+  ) async {
+    for (final theme in BoardTheme.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 360,
+                height: 360,
+                child: LudoBoard(boardTheme: theme),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: theme.displayName);
+    }
   });
 
   testWidgets('TokenStyleButton opens gallery and updates selected style', (
@@ -120,107 +146,106 @@ void main() {
     expect(tapped, token);
   });
 
-  testWidgets('TokenFigurine step locomotion and CaptureCombatFx animate cleanly', (
-    WidgetTester tester,
-  ) async {
-    for (final style in TokenArchetype.values) {
-      final token = LudoToken(
-        color: LudoColor.red,
-        id: 0,
-        archetype: style,
-        stepIndex: 0,
-      );
+  testWidgets(
+    'TokenFigurine step locomotion and CaptureCombatFx animate cleanly',
+    (WidgetTester tester) async {
+      for (final style in TokenArchetype.values) {
+        final token = LudoToken(
+          color: LudoColor.red,
+          id: 0,
+          archetype: style,
+          stepIndex: 0,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 300,
-              height: 300,
-              child: LudoBoard(
-                tokens: [token],
-                isMoving: true,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 300,
+                height: 300,
+                child: LudoBoard(tokens: [token], isMoving: true),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
+        );
+        await tester.pump(const Duration(milliseconds: 50));
 
-      // Advance one step and trigger character-specific capture burst
-      token.stepIndex = 1;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 300,
-              height: 300,
-              child: LudoBoard(
-                tokens: [token],
-                isMoving: false,
-                captureBurst: CaptureBurstEvent(
-                  id: style.index + 1,
-                  attackerColor: LudoColor.red,
-                  archetype: style,
-                  row: 6,
-                  col: 2,
+        // Advance one step and trigger character-specific capture burst
+        token.stepIndex = 1;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 300,
+                height: 300,
+                child: LudoBoard(
+                  tokens: [token],
+                  isMoving: false,
+                  captureBurst: CaptureBurstEvent(
+                    id: style.index + 1,
+                    attackerColor: LudoColor.red,
+                    archetype: style,
+                    row: 6,
+                    col: 2,
+                  ),
                 ),
               ),
             ),
           ),
+        );
+
+        expect(find.byType(CaptureCombatFx), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'DiceStyleButton and AvatarStyleButton open galleries and select items',
+    (WidgetTester tester) async {
+      DiceStyle dice = DiceStyle.classic;
+      PlayerAvatar avatar = PlayerAvatar.knight;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                return Column(
+                  children: [
+                    DiceStyleButton(
+                      selected: dice,
+                      onSelected: (v) => setState(() => dice = v),
+                    ),
+                    AvatarStyleButton(
+                      color: LudoColor.blue,
+                      selected: avatar,
+                      onSelected: (v) => setState(() => avatar = v),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
       );
 
-      expect(find.byType(CaptureCombatFx), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byType(DiceStyleButton));
       await tester.pumpAndSettle();
-    }
-  });
+      expect(find.text('MATCH DICE THEME'), findsOneWidget);
+      await tester.tap(find.text('Bluefire Ice'));
+      await tester.pumpAndSettle();
+      expect(dice, DiceStyle.bluefire);
 
-  testWidgets('DiceStyleButton and AvatarStyleButton open galleries and select items', (
-    WidgetTester tester,
-  ) async {
-    DiceStyle dice = DiceStyle.classic;
-    PlayerAvatar avatar = PlayerAvatar.knight;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) {
-              return Column(
-                children: [
-                  DiceStyleButton(
-                    selected: dice,
-                    onSelected: (v) => setState(() => dice = v),
-                  ),
-                  AvatarStyleButton(
-                    color: LudoColor.blue,
-                    selected: avatar,
-                    onSelected: (v) => setState(() => avatar = v),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.byType(DiceStyleButton));
-    await tester.pumpAndSettle();
-    expect(find.text('MATCH DICE THEME'), findsOneWidget);
-    await tester.tap(find.text('Bluefire Ice'));
-    await tester.pumpAndSettle();
-    expect(dice, DiceStyle.bluefire);
-
-    await tester.tap(find.byType(AvatarStyleButton));
-    await tester.pumpAndSettle();
-    expect(find.text('BLUE PLAYER AVATAR'), findsOneWidget);
-    expect(find.text('Dusk Duelist'), findsOneWidget);
-    expect(find.text('Storm Rider'), findsOneWidget);
-    await tester.tap(find.text('Storm Rider'));
-    await tester.pumpAndSettle();
-    expect(avatar, PlayerAvatar.stormRider);
-  });
+      await tester.tap(find.byType(AvatarStyleButton));
+      await tester.pumpAndSettle();
+      expect(find.text('BLUE PLAYER AVATAR'), findsOneWidget);
+      expect(find.text('Dusk Duelist'), findsOneWidget);
+      expect(find.text('Storm Rider'), findsOneWidget);
+      await tester.tap(find.text('Storm Rider'));
+      await tester.pumpAndSettle();
+      expect(avatar, PlayerAvatar.stormRider);
+    },
+  );
 }
