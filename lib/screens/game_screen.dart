@@ -299,57 +299,6 @@ class _GameScreenState extends State<GameScreen>
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 sectionLabel(
-                                  'Board Theme',
-                                  Icons.dashboard_customize_rounded,
-                                ),
-                                sectionCard(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Choose a board style',
-                                        style: TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Wrap(
-                                        spacing: 7,
-                                        runSpacing: 4,
-                                        children: BoardTheme.values.map((
-                                          theme,
-                                        ) {
-                                          final bool selected =
-                                              theme == _controller.boardTheme;
-                                          return ChoiceChip(
-                                            label: Text(theme.displayName),
-                                            selected: selected,
-                                            selectedColor: const Color(
-                                              0xFFFBBF24,
-                                            ),
-                                            backgroundColor: const Color(
-                                              0xFF1E3A8A,
-                                            ),
-                                            labelStyle: TextStyle(
-                                              color: selected
-                                                  ? const Color(0xFF0F172A)
-                                                  : Colors.white,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                            onSelected: (_) {
-                                              _controller.setBoardTheme(theme);
-                                              setDialogState(() {});
-                                            },
-                                          );
-                                        }).toList(),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                sectionLabel(
                                   'Seats & Token Styles',
                                   Icons.groups_rounded,
                                 ),
@@ -659,6 +608,53 @@ class _GameScreenState extends State<GameScreen>
                                             },
                                           ),
                                         ],
+                                      ),
+                                      const Divider(
+                                        height: 10,
+                                        color: Colors.white12,
+                                      ),
+                                      const Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          'Board Theme',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Wrap(
+                                        spacing: 7,
+                                        runSpacing: 4,
+                                        children: BoardTheme.values.map((
+                                          theme,
+                                        ) {
+                                          final bool selected =
+                                              theme == _controller.boardTheme;
+                                          return ChoiceChip(
+                                            label: Text(theme.displayName),
+                                            selected: selected,
+                                            selectedColor: const Color(
+                                              0xFFFBBF24,
+                                            ),
+                                            backgroundColor: const Color(
+                                              0xFF1E3A8A,
+                                            ),
+                                            labelStyle: TextStyle(
+                                              color: selected
+                                                  ? const Color(0xFF0F172A)
+                                                  : Colors.white,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                            onSelected: (_) {
+                                              _controller.setBoardTheme(theme);
+                                              setDialogState(() {});
+                                            },
+                                          );
+                                        }).toList(),
                                       ),
                                     ],
                                   ),
