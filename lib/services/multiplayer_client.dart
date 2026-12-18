@@ -26,6 +26,10 @@ class MultiplayerClient extends ChangeNotifier {
 
   final StreamController<Map<String, dynamic>> _roomStateController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _roomPreviewController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<String> _noticeController =
+      StreamController<String>.broadcast();
   final StreamController<String> _errorController =
       StreamController<String>.broadcast();
   final StreamController<void> _leftRoomController =
@@ -41,8 +45,34 @@ class MultiplayerClient extends ChangeNotifier {
   bool get isConnected => _status == OnlineConnectionStatus.connected;
 
   Stream<Map<String, dynamic>> get onRoomState => _roomStateController.stream;
+  Stream<Map<String, dynamic>> get onRoomPreview =>
+      _roomPreviewController.stream;
+  Stream<String> get onNotice => _noticeController.stream;
   Stream<String> get onError => _errorController.stream;
   Stream<void> get onLeftRoom => _leftRoomController.stream;
+
+  Future<void> peekRoom({
+    required String wsUrl,
+    required String roomCode,
+  }) async {
+    final String normalizedCode = roomCode.trim().toUpperCase();
+    if (normalizedCode.isEmpty) return;
+
+    if (_status == OnlineConnectionStatus.connected &&
+        _serverUrl == wsUrl.trim()) {
+      send({'type': 'peek_room', 'roomCode': normalizedCode});
+      return;
+    }
+
+    _manualDisconnect = false;
+    _serverUrl = wsUrl.trim();
+    await _openSocket(
+      initialMessage: {
+        'type': 'peek_room',
+        'roomCode': normalizedCode,
+      },
+    );
+  }
 
   Future<void> connectAndSend({
     required String wsUrl,
@@ -139,6 +169,16 @@ class MultiplayerClient extends ChangeNotifier {
         _lastError = null;
         _roomStateController.add(decoded);
         notifyListeners();
+        break;
+      case 'room_preview':
+        _roomPreviewController.add(decoded);
+        notifyListeners();
+        break;
+      case 'notice':
+        final String notice = (decoded['message'] as String?) ?? '';
+        if (notice.isNotEmpty) {
+          _noticeController.add(notice);
+        }
         break;
       case 'error':
         final String message =
@@ -242,6 +282,8 @@ class MultiplayerClient extends ChangeNotifier {
     _subscription?.cancel();
     _channel?.sink.close();
     _roomStateController.close();
+    _roomPreviewController.close();
+    _noticeController.close();
     _errorController.close();
     _leftRoomController.close();
     super.dispose();

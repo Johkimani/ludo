@@ -33,6 +33,55 @@ enum TokenArchetype {
   }
 }
 
+enum DiceStyle {
+  classic,
+  bluefire,
+  sweetheart,
+  moonlace,
+  paw;
+
+  static DiceStyle? tryParse(String? raw) {
+    if (raw == null) return null;
+    for (final value in DiceStyle.values) {
+      if (value.name == raw) return value;
+    }
+    return null;
+  }
+}
+
+enum PlayerAvatar {
+  knight,
+  ninja,
+  cyber,
+  flame,
+  cat,
+  reaper,
+  star,
+  bot;
+
+  static PlayerAvatar? tryParse(String? raw) {
+    if (raw == null) return null;
+    for (final value in PlayerAvatar.values) {
+      if (value.name == raw) return value;
+    }
+    return null;
+  }
+
+  static PlayerAvatar defaultForColor(LudoColor color, {bool isBot = false}) {
+    if (isBot) return PlayerAvatar.bot;
+    switch (color) {
+      case LudoColor.red:
+        return PlayerAvatar.knight;
+      case LudoColor.green:
+        return PlayerAvatar.ninja;
+      case LudoColor.yellow:
+        return PlayerAvatar.flame;
+      case LudoColor.blue:
+        return PlayerAvatar.cyber;
+    }
+  }
+}
+
 enum BotDifficulty {
   beginner,
   medium,
@@ -97,6 +146,8 @@ class PlayerSeat {
   bool isActive;
   String? clientId;
   bool connected;
+  PlayerAvatar avatar;
+  DiceStyle diceStyle;
   final List<TokenState> tokens;
 
   PlayerSeat({
@@ -106,7 +157,10 @@ class PlayerSeat {
     this.isActive = true,
     this.clientId,
     this.connected = false,
-  }) : tokens = List.generate(
+    PlayerAvatar? avatar,
+    this.diceStyle = DiceStyle.classic,
+  })  : avatar = avatar ?? PlayerAvatar.defaultForColor(color, isBot: isBot),
+        tokens = List.generate(
           4,
           (index) => TokenState(id: index, color: color),
         );
@@ -131,6 +185,8 @@ class PlayerSeat {
         'clientId': clientId,
         'connected': connected,
         'archetype': archetype.name,
+        'avatar': avatar.name,
+        'diceStyle': diceStyle.name,
         'tokens': tokens.map((t) => t.toJson()).toList(),
       };
 }

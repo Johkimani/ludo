@@ -5,6 +5,13 @@ import 'package:ludo_game/logic/board_coordinates.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:material_ui/material_ui.dart';
 
+enum _TrackHeading {
+  right,
+  down,
+  left,
+  up,
+}
+
 class TokenFigurine extends StatefulWidget {
   final TokenArchetype archetype;
   final LudoColor color;
@@ -33,12 +40,18 @@ class _TokenFigurineState extends State<TokenFigurine>
     with TickerProviderStateMixin {
   late final AnimationController _locomotionController = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 340),
+    duration: const Duration(milliseconds: 320),
+  );
+
+  late final AnimationController _turnController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 160),
+    value: 1.0,
   );
 
   late final AnimationController _attackController = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 780),
+    duration: const Duration(milliseconds: 820),
   );
 
   late final AnimationController _pulseController = AnimationController(
@@ -48,57 +61,117 @@ class _TokenFigurineState extends State<TokenFigurine>
 
   Timer? _stopLocomotionTimer;
   bool _isStepping = false;
-  bool _facingLeft = false;
+  late _TrackHeading _heading;
+  double _currentBankAngle = 0.0;
+  double _targetBankAngle = 0.0;
+  double _fromBankAngle = 0.0;
 
   @override
   void initState() {
     super.initState();
-    _facingLeft = _defaultFacingLeftForColor(widget.color);
+    _heading = _defaultHeadingForColor(widget.color);
+    _updateHeadingFromStep(widget.stepIndex, animate: false);
     if (widget.isMovable) {
       _pulseController.repeat(reverse: true);
     }
   }
 
-  bool _defaultFacingLeftForColor(LudoColor color) {
-    return color == LudoColor.yellow || color == LudoColor.green;
+  _TrackHeading _defaultHeadingForColor(LudoColor color) {
+    switch (color) {
+      case LudoColor.red:
+        return _TrackHeading.right;
+      case LudoColor.green:
+        return _TrackHeading.down;
+      case LudoColor.yellow:
+        return _TrackHeading.left;
+      case LudoColor.blue:
+        return _TrackHeading.up;
+    }
   }
 
-  bool get _supportsHorizontalFlip =>
-      widget.archetype == TokenArchetype.headless ||
-      widget.archetype == TokenArchetype.dragon;
+  _TrackHeading _headingBetweenSteps(int fromStep, int toStep) {
+    final (r1, c1) = BoardCoordinates.gridPositionForToken(
+      LudoToken(color: widget.color, id: 0, stepIndex: fromStep),
+    );
+    final (r2, c2) = BoardCoordinates.gridPositionForToken(
+      LudoToken(color: widget.color, id: 0, stepIndex: toStep),
+    );
+    final int dr = r2 - r1;
+    final int dc = c2 - c1;
+
+    if (dc.abs() >= dr.abs()) {
+      if (dc > 0) return _TrackHeading.right;
+      if (dc < 0) return _TrackHeading.left;
+    }
+    if (dr > 0) return _TrackHeading.down;
+    if (dr < 0) return _TrackHeading.up;
+    return _heading;
+  }
+
+  double _bankAngleForHeading(_TrackHeading h) {
+    switch (h) {
+      case _TrackHeading.right:
+        return 0.0;
+      case _TrackHeading.left:
+        return 0.0;
+      case _TrackHeading.up:
+        // Turn cleanly into the upward lane (counter-clockwise when facing right)
+        return -0.58;
+      case _TrackHeading.down:
+        // Turn cleanly into the downward lane (clockwise when facing right)
+        return 0.58;
+    }
+  }
+
+  void _updateHeadingFromStep(int step, {int? prevStep, bool animate = true}) {
+    _TrackHeading nextHeading;
+    if (step < 0) {
+      nextHeading = _defaultHeadingForColor(widget.color);
+    } else if (prevStep != null && prevStep >= 0 && prevStep != step) {
+      nextHeading = _headingBetweenSteps(prevStep, step);
+    } else if (step < 56) {
+      nextHeading = _headingBetweenSteps(step, step + 1);
+    } else {
+      nextHeading = _defaultHeadingForColor(widget.color);
+    }
+
+    if (nextHeading != _heading || !animate) {
+      _heading = nextHeading;
+      _fromBankAngle = _currentBankAngle;
+      _targetBankAngle = _bankAngleForHeading(nextHeading);
+      if (animate) {
+        _turnController.forward(from: 0.0);
+      } else {
+        _currentBankAngle = _targetBankAngle;
+        _turnController.value = 1.0;
+      }
+    }
+  }
 
   @override
   void didUpdateWidget(covariant TokenFigurine oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (widget.stepIndex != oldWidget.stepIndex && widget.stepIndex >= 0) {
-      if (oldWidget.stepIndex >= 0) {
-        final (_, oldCol) = BoardCoordinates.gridPositionForToken(
-          LudoToken(color: widget.color, id: 0, stepIndex: oldWidget.stepIndex),
-        );
-        final (_, newCol) = BoardCoordinates.gridPositionForToken(
-          LudoToken(color: widget.color, id: 0, stepIndex: widget.stepIndex),
-        );
-        if (newCol < oldCol) {
-          _facingLeft = true;
-        } else if (newCol > oldCol) {
-          _facingLeft = false;
-        }
-      } else {
-        _facingLeft = _defaultFacingLeftForColor(widget.color);
-      }
+    if (widget.stepIndex != oldWidget.stepIndex) {
+      _updateHeadingFromStep(
+        widget.stepIndex,
+        prevStep: oldWidget.stepIndex,
+        animate: true,
+      );
 
-      if (!_isStepping) {
-        _isStepping = true;
-        _locomotionController.repeat();
+      if (widget.stepIndex >= 0) {
+        if (!_isStepping) {
+          _isStepping = true;
+          _locomotionController.repeat();
+        }
+        _stopLocomotionTimer?.cancel();
+        _stopLocomotionTimer = Timer(const Duration(milliseconds: 240), () {
+          if (!mounted) return;
+          _isStepping = false;
+          _locomotionController.stop();
+          _locomotionController.value = 0.0;
+        });
       }
-      _stopLocomotionTimer?.cancel();
-      _stopLocomotionTimer = Timer(const Duration(milliseconds: 240), () {
-        if (!mounted) return;
-        _isStepping = false;
-        _locomotionController.stop();
-        _locomotionController.value = 0.0;
-      });
     }
 
     if (widget.captureAttackId != null &&
@@ -120,6 +193,7 @@ class _TokenFigurineState extends State<TokenFigurine>
   void dispose() {
     _stopLocomotionTimer?.cancel();
     _locomotionController.dispose();
+    _turnController.dispose();
     _attackController.dispose();
     _pulseController.dispose();
     super.dispose();
@@ -168,7 +242,7 @@ class _TokenFigurineState extends State<TokenFigurine>
     );
   }
 
-  /// Forward-perspective bipedal running stride (no sideways splay!).
+  /// Forward-perspective bipedal running stride (alternating knee-drive forward).
   Widget _buildForwardRunnerRig({
     required String leftLegAsset,
     required String rightLegAsset,
@@ -181,9 +255,9 @@ class _TokenFigurineState extends State<TokenFigurine>
     required double attackT,
     required double pulseT,
     required Color teamColor,
-    double strideLiftFactor = 0.095,
-    double armTwistFactor = 0.06,
-    double attackLean = 0.22,
+    double strideLiftFactor = 0.11,
+    double armTwistFactor = 0.075,
+    double attackLean = 0.24,
   }) {
     final bool isAttacking = attackT > 0 && attackT < 1;
 
@@ -200,31 +274,27 @@ class _TokenFigurineState extends State<TokenFigurine>
     double torsoScale = 1.0;
 
     if (_isStepping) {
-      // Smooth continuous 0..2pi running cycle: alternating knee drives forward!
       final double phase = cycleT * math.pi * 2;
       final double raw = math.sin(phase);
       leftLift = math.max(0.0, raw);
       rightLift = math.max(0.0, -raw);
 
-      // Raised knee foreshortens in Y and projects slightly forward (scaleX > 1)
-      leftScaleY = 1.0 - 0.18 * leftLift;
-      leftScaleX = 1.0 + 0.07 * leftLift;
-      rightScaleY = 1.0 - 0.18 * rightLift;
-      rightScaleX = 1.0 + 0.07 * rightLift;
+      leftScaleY = 1.0 - 0.20 * leftLift;
+      leftScaleX = 1.0 + 0.08 * leftLift;
+      rightScaleY = 1.0 - 0.20 * rightLift;
+      rightScaleX = 1.0 + 0.08 * rightLift;
 
-      // Very slight natural hip tuck inward (no wide sideways splay!)
       leftAngle = 0.05 * leftLift;
       rightAngle = -0.05 * rightLift;
 
-      // Double-frequency vertical run cadence & subtle shoulder twist
-      torsoBobY = -widget.size * 0.05 * math.sin(phase * 2).abs();
+      torsoBobY = -widget.size * 0.055 * math.sin(phase * 2).abs();
       torsoTwist = armTwistFactor * raw;
-      torsoScale = 1.0 + 0.03 * math.sin(phase * 2).abs();
+      torsoScale = 1.0 + 0.035 * math.sin(phase * 2).abs();
     } else if (isAttacking) {
       final double strike = math.sin(attackT * math.pi * 2);
       torsoTwist = attackLean * strike;
-      torsoScale = 1.0 + 0.12 * math.sin(attackT * math.pi);
-      torsoBobY = -widget.size * 0.05 * math.sin(attackT * math.pi).abs();
+      torsoScale = 1.0 + 0.14 * math.sin(attackT * math.pi);
+      torsoBobY = -widget.size * 0.06 * math.sin(attackT * math.pi).abs();
     } else if (widget.isMovable) {
       torsoBobY = widget.size * 0.02 * pulseT;
       torsoScale = 1.0 + 0.04 * pulseT;
@@ -305,9 +375,9 @@ class _TokenFigurineState extends State<TokenFigurine>
           attackT: attackT,
           pulseT: pulseT,
           teamColor: teamColor,
-          strideLiftFactor: 0.10,
-          armTwistFactor: 0.065,
-          attackLean: 0.26,
+          strideLiftFactor: 0.11,
+          armTwistFactor: 0.07,
+          attackLean: 0.28,
         );
 
       case TokenArchetype.robot:
@@ -323,8 +393,8 @@ class _TokenFigurineState extends State<TokenFigurine>
           attackT: attackT,
           pulseT: pulseT,
           teamColor: teamColor,
-          strideLiftFactor: 0.08,
-          armTwistFactor: 0.045,
+          strideLiftFactor: 0.085,
+          armTwistFactor: 0.05,
           attackLean: -0.10,
         );
 
@@ -341,9 +411,9 @@ class _TokenFigurineState extends State<TokenFigurine>
           attackT: attackT,
           pulseT: pulseT,
           teamColor: teamColor,
-          strideLiftFactor: 0.095,
-          armTwistFactor: 0.075,
-          attackLean: 0.28,
+          strideLiftFactor: 0.10,
+          armTwistFactor: 0.08,
+          attackLean: 0.30,
         );
 
       case TokenArchetype.starfish:
@@ -359,13 +429,12 @@ class _TokenFigurineState extends State<TokenFigurine>
           attackT: attackT,
           pulseT: pulseT,
           teamColor: teamColor,
-          strideLiftFactor: 0.09,
-          armTwistFactor: 0.085,
-          attackLean: 0.22,
+          strideLiftFactor: 0.095,
+          armTwistFactor: 0.09,
+          attackLean: 0.25,
         );
 
       case TokenArchetype.headless:
-        // Horse gallop cycle: front & hind hooves alternate with forward lunge!
         double frontAngle = 0.0;
         double hindAngle = 0.0;
         double bodyBobY = 0.0;
@@ -373,14 +442,14 @@ class _TokenFigurineState extends State<TokenFigurine>
 
         if (_isStepping) {
           final double phase = cycleT * math.pi * 2;
-          frontAngle = -0.26 * math.sin(phase);
-          hindAngle = 0.24 * math.sin(phase);
+          frontAngle = -0.28 * math.sin(phase);
+          hindAngle = 0.26 * math.sin(phase);
           bodyBobY = -widget.size * 0.07 * math.sin(phase).abs();
           bodyTilt = 0.08 * math.cos(phase);
         } else if (isAttacking) {
           final double rear = math.sin(attackT * math.pi);
-          frontAngle = -0.35 * rear;
-          bodyTilt = -0.18 * rear;
+          frontAngle = -0.38 * rear;
+          bodyTilt = -0.20 * rear;
           bodyBobY = -widget.size * 0.14 * rear;
         } else if (widget.isMovable) {
           frontAngle = -0.10 * pulseT;
@@ -431,7 +500,6 @@ class _TokenFigurineState extends State<TokenFigurine>
         );
 
       case TokenArchetype.reaper:
-        // Spectral hover + scythe swing!
         double floatY = 0.0;
         double cloakTilt = 0.0;
         double scytheAngle = 0.0;
@@ -439,12 +507,12 @@ class _TokenFigurineState extends State<TokenFigurine>
         if (_isStepping) {
           final double phase = cycleT * math.pi * 2;
           floatY = -widget.size * (0.06 + 0.04 * math.sin(phase));
-          cloakTilt = 0.07;
-          scytheAngle = -0.14 * math.sin(phase);
+          cloakTilt = 0.09;
+          scytheAngle = -0.16 * math.sin(phase);
         } else if (isAttacking) {
           final double cleave = math.sin(attackT * math.pi * 1.5);
-          scytheAngle = 0.65 * cleave;
-          cloakTilt = 0.16 * cleave;
+          scytheAngle = 0.72 * cleave;
+          cloakTilt = 0.18 * cleave;
           floatY = -widget.size * 0.10 * math.sin(attackT * math.pi);
         } else if (widget.isMovable) {
           floatY = -widget.size * 0.07 * pulseT;
@@ -485,7 +553,6 @@ class _TokenFigurineState extends State<TokenFigurine>
         );
 
       case TokenArchetype.dragon:
-        // Continuous articulated wing-flapping cycle!
         double flap = 0.0;
         double bodyBobY = 0.0;
         double bodyTilt = 0.0;
@@ -605,11 +672,16 @@ class _TokenFigurineState extends State<TokenFigurine>
     return AnimatedBuilder(
       animation: Listenable.merge([
         _locomotionController,
+        _turnController,
         _attackController,
         _pulseController,
       ]),
       builder: (context, child) {
         final double cycleT = _locomotionController.value;
+        final double turnT = Curves.easeOutCubic.transform(_turnController.value);
+        _currentBankAngle =
+            _fromBankAngle + (_targetBankAngle - _fromBankAngle) * turnT;
+
         final double attackT = _attackController.value;
         final double pulseT = _pulseController.value;
 
@@ -638,17 +710,33 @@ class _TokenFigurineState extends State<TokenFigurine>
         }
 
         final bool isAttacking = attackT > 0 && attackT < 1;
-        final bool flipX = _supportsHorizontalFlip && _facingLeft;
-        final double dirSign = flipX ? -1.0 : 1.0;
+        final bool flipX = _heading == _TrackHeading.left;
+        final double dirX = _heading == _TrackHeading.left
+            ? -1.0
+            : (_heading == _TrackHeading.right ? 1.0 : 0.0);
+        final double dirY = _heading == _TrackHeading.up
+            ? -1.0
+            : (_heading == _TrackHeading.down ? 1.0 : 0.0);
+
+        // Sprint lean + 3D perspective pitch so tokens turn into every corner!
+        final double sprintLeanZ = _isStepping
+            ? (dirX * 0.14 + _currentBankAngle)
+            : _currentBankAngle * 0.55;
+        final double perspectivePitchX =
+            _heading == _TrackHeading.up ? 0.34 : (_heading == _TrackHeading.down ? -0.18 : 0.0);
+        final double depthScale =
+            _heading == _TrackHeading.up ? 0.93 : (_heading == _TrackHeading.down ? 1.04 : 1.0);
 
         double attackOffsetX = 0.0;
+        double attackOffsetY = 0.0;
         if (isAttacking &&
             (widget.archetype == TokenArchetype.runner ||
                 widget.archetype == TokenArchetype.dragon ||
                 widget.archetype == TokenArchetype.headless ||
                 widget.archetype == TokenArchetype.brawler)) {
-          attackOffsetX =
-              widget.size * 0.14 * dirSign * math.sin(attackT * math.pi * 2);
+          final double wave = math.sin(attackT * math.pi * 2);
+          attackOffsetX = widget.size * 0.14 * dirX * wave;
+          attackOffsetY = widget.size * 0.14 * dirY * wave;
         }
 
         return SizedBox(
@@ -682,12 +770,48 @@ class _TokenFigurineState extends State<TokenFigurine>
                   ),
                 ),
               ),
+              // Directional motion trail streaming behind the token along the track
+              if (_isStepping && widget.stepIndex >= 0)
+                Positioned(
+                  left: widget.size * (0.5 - dirX * 0.42) - widget.size * 0.14,
+                  top: widget.size * (0.55 - dirY * 0.42) - widget.size * 0.06,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: (0.75 * (1.0 - (cycleT * 2 % 1.0))).clamp(0.15, 0.75),
+                      child: Transform.rotate(
+                        angle: math.atan2(dirY, dirX),
+                        child: Container(
+                          width: widget.size * 0.28,
+                          height: widget.size * 0.10,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            color: teamColor.withValues(alpha: 0.72),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.white.withValues(alpha: 0.55),
+                                blurRadius: 4,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               Transform.translate(
-                offset: Offset(attackOffsetX, 0),
-                child: Transform.scale(
-                  scaleX: flipX ? -1.0 : 1.0,
-                  scaleY: 1.0,
+                offset: Offset(attackOffsetX, attackOffsetY),
+                child: Transform(
                   alignment: Alignment.center,
+                  transform: Matrix4.identity()
+                    ..setEntry(3, 2, 0.0012)
+                    ..rotateX(perspectivePitchX)
+                    ..rotateZ(sprintLeanZ)
+                    ..scaleByDouble(
+                      (flipX ? -1.0 : 1.0) * depthScale,
+                      depthScale,
+                      1.0,
+                      1.0,
+                    ),
                   child: _buildCharacterBody(
                     cycleT: cycleT,
                     attackT: attackT,
@@ -696,6 +820,27 @@ class _TokenFigurineState extends State<TokenFigurine>
                   ),
                 ),
               ),
+              // Tiny directional forward arrow badge on track so heading is crystal clear
+              if (widget.stepIndex >= 0 && widget.stepIndex < 56)
+                Positioned(
+                  left: widget.size * (0.5 + dirX * 0.44) - 5,
+                  top: widget.size * (0.5 + dirY * 0.44) - 5,
+                  child: IgnorePointer(
+                    child: Transform.rotate(
+                      angle: math.atan2(dirY, dirX),
+                      child: Icon(
+                        Icons.play_arrow_rounded,
+                        size: 11,
+                        color: widget.isMovable
+                            ? const Color(0xFFFDE047)
+                            : Colors.white.withValues(alpha: 0.85),
+                        shadows: const [
+                          Shadow(color: Colors.black87, blurRadius: 3),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               // Team-color crown gem badge so matching styles stay distinguishable
               Positioned(
                 top: widget.size * 0.04,

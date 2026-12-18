@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math';
 import 'package:ludo_game/logic/board_coordinates.dart';
 import 'package:ludo_game/models/player.dart';
+import 'package:ludo_game/widgets/player_avatar_widget.dart';
+import 'package:ludo_game/widgets/styled_dice_face.dart';
 import 'package:material_ui/material_ui.dart';
 
 class PlayerHudCard extends StatefulWidget {
@@ -149,25 +151,13 @@ class _PlayerHudCardState extends State<PlayerHudCard>
     return 'TURN';
   }
 
-  Widget _buildAvatar(Color color) {
-    return Container(
-      width: 30,
-      height: 30,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        color: color.withValues(alpha: 0.88),
-        border: Border.all(
-          color: widget.isCurrentTurn
-              ? const Color(0xFFFCD34D)
-              : Colors.white.withValues(alpha: 0.4),
-          width: widget.isCurrentTurn ? 1.8 : 1.0,
-        ),
-      ),
-      child: Icon(
-        widget.player.isBot ? Icons.smart_toy_rounded : Icons.person_rounded,
-        color: Colors.white,
-        size: 18,
-      ),
+  Widget _buildAvatar() {
+    return PlayerAvatarBadge(
+      avatar: widget.player.avatar,
+      color: widget.player.color,
+      size: 32,
+      isCurrentTurn: widget.isCurrentTurn,
+      isBot: widget.player.isBot,
     );
   }
 
@@ -209,28 +199,12 @@ class _PlayerHudCardState extends State<PlayerHudCard>
           final double scale = _isShuffling ? 1.0 + 0.08 * sin(v * pi) : 1.0;
           return Transform.scale(scale: scale, child: child);
         },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          width: 30,
-          height: 30,
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: isSpent ? const Color(0xFFE2E8F0) : const Color(0xFFFFFBEB),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isSelected
-                  ? const Color(0xFF0F172A)
-                  : const Color(0xFFF59E0B),
-              width: isSelected ? 2.2 : 1.4,
-            ),
-          ),
-          child: Opacity(
-            opacity: isSpent ? 0.35 : 1.0,
-            child: _MiniDicePips(
-              value: face,
-              pipColor: const Color(0xFF0F172A),
-            ),
-          ),
+        child: StyledDiceFace(
+          value: face,
+          style: widget.player.diceStyle,
+          size: 30,
+          isSelected: isSelected,
+          isSpent: isSpent,
         ),
       ),
     );
@@ -334,13 +308,13 @@ class _PlayerHudCardState extends State<PlayerHudCard>
             children: [
               diceGroup,
               const SizedBox(width: 6),
-              _buildAvatar(playerColor),
+              _buildAvatar(),
             ],
           )
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _buildAvatar(playerColor),
+              _buildAvatar(),
               const SizedBox(width: 6),
               diceGroup,
             ],
@@ -390,67 +364,6 @@ class _PlayerHudCardState extends State<PlayerHudCard>
           ],
         ),
       ),
-    );
-  }
-}
-
-class _MiniDicePips extends StatelessWidget {
-  final int value;
-  final Color pipColor;
-
-  const _MiniDicePips({
-    required this.value,
-    required this.pipColor,
-  });
-
-  static const Map<int, List<(double, double)>> _layouts = {
-    1: [(0.5, 0.5)],
-    2: [(0.25, 0.25), (0.75, 0.75)],
-    3: [(0.25, 0.25), (0.5, 0.5), (0.75, 0.75)],
-    4: [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)],
-    5: [
-      (0.25, 0.25),
-      (0.75, 0.25),
-      (0.5, 0.5),
-      (0.25, 0.75),
-      (0.75, 0.75),
-    ],
-    6: [
-      (0.25, 0.20),
-      (0.75, 0.20),
-      (0.25, 0.50),
-      (0.75, 0.50),
-      (0.25, 0.80),
-      (0.75, 0.80),
-    ],
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final List<(double, double)> pips =
-        _layouts[value.clamp(1, 6)] ?? _layouts[6]!;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final double pipSize = constraints.maxWidth * 0.22;
-        return Stack(
-          children: [
-            for (final (px, py) in pips)
-              Positioned(
-                left: px * constraints.maxWidth - pipSize * 0.5,
-                top: py * constraints.maxHeight - pipSize * 0.5,
-                width: pipSize,
-                height: pipSize,
-                child: Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: pipColor,
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
     );
   }
 }

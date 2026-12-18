@@ -240,5 +240,40 @@ void main() {
 
       room.dispose();
     });
+
+    test('peek_room reports taken seats and notifies joiner if preferred seat is taken', () {
+      final manager = RoomManager();
+      final hostConn = _FakeConnection('conn_1');
+      final friendConn = _FakeConnection('conn_2');
+      manager.registerConnection(hostConn);
+      manager.registerConnection(friendConn);
+
+      // Host picks Blue seat
+      manager.handleRawMessage(hostConn, '''
+      {"type":"create_room","clientId":"host_1","playerName":"Kim","preferredColor":"blue","avatar":"cyber","diceStyle":"bluefire"}
+      ''');
+      final code = hostConn.latestState!['roomCode'] as String;
+
+      // Friend peeks room before joining -> sees blue taken by Kim
+      manager.handleRawMessage(friendConn, '''
+      {"type":"peek_room","roomCode":"$code"}
+      ''');
+      final preview = friendConn.sent.last;
+      expect(preview['type'], 'room_preview');
+      expect(preview['found'], isTrue);
+      final blueSeat = (preview['seats'] as List).firstWhere((s) => s['color'] == 'blue');
+      expect(blueSeat['taken'], isTrue);
+      expect(blueSeat['occupantName'], 'Kim');
+
+      // Friend attempts to join with preferredColor=blue -> reassigned & notified
+      manager.handleRawMessage(friendConn, '''
+      {"type":"join_room","roomCode":"$code","clientId":"friend_1","playerName":"Alex","preferredColor":"blue","avatar":"ninja","diceStyle":"paw"}
+      ''');
+      final notice = friendConn.sent.firstWhere((m) => m['type'] == 'notice');
+      expect((notice['message'] as String), contains('already taken by Kim'));
+      expect(friendConn.latestState!['yourColor'], 'red');
+
+      manager.dispose();
+    });
   });
 }

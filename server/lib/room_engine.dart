@@ -101,6 +101,8 @@ class LudoRoom {
     required String playerName,
     LudoColor? preferredColor,
     TokenArchetype? archetype,
+    PlayerAvatar? avatar,
+    DiceStyle? diceStyle,
   }) {
     final LudoColor color = preferredColor ?? LudoColor.red;
     for (final seat in seats) {
@@ -110,6 +112,8 @@ class LudoRoom {
         seat.isActive = true;
         seat.clientId = clientId;
         seat.connected = true;
+        seat.avatar = avatar ?? PlayerAvatar.defaultForColor(color, isBot: false);
+        seat.diceStyle = diceStyle ?? DiceStyle.classic;
         if (archetype != null) {
           seat.archetype = archetype;
         }
@@ -119,18 +123,22 @@ class LudoRoom {
         seat.isActive = true;
         seat.clientId = null;
         seat.connected = false;
+        seat.avatar = PlayerAvatar.bot;
+        seat.diceStyle = DiceStyle.classic;
       }
     }
     touch();
   }
 
   /// Attempts to assign or reconnect a player into the room.
-  /// Returns null on success, or an error message if no seat can be claimed (spectator).
-  PlayerSeat? joinOrReconnect({
+  /// Returns `(seat, notice)` where `notice` explains if a requested seat was already taken.
+  (PlayerSeat?, String?) joinOrReconnect({
     required String clientId,
     required String playerName,
     LudoColor? preferredColor,
     TokenArchetype? archetype,
+    PlayerAvatar? avatar,
+    DiceStyle? diceStyle,
   }) {
     touch();
 
@@ -144,10 +152,17 @@ class LudoRoom {
       if (archetype != null && phase == RoomPhase.lobby) {
         existing.archetype = archetype;
       }
+      if (avatar != null && phase == RoomPhase.lobby) {
+        existing.avatar = avatar;
+      }
+      if (diceStyle != null && phase == RoomPhase.lobby) {
+        existing.diceStyle = diceStyle;
+      }
       onStateChanged(this);
-      return existing;
+      return (existing, null);
     }
 
+    String? notice;
     // 2. If in lobby, claim preferred seat if unoccupied, otherwise first bot/inactive seat.
     if (phase == RoomPhase.lobby) {
       PlayerSeat? target;
@@ -155,6 +170,9 @@ class LudoRoom {
         final candidate = seatForColor(preferredColor);
         if (candidate.clientId == null) {
           target = candidate;
+        } else {
+          notice =
+              '${_defaultColorName(preferredColor)} is already taken by ${candidate.name}.';
         }
       }
       target ??= _firstAvailableSeat();
@@ -164,17 +182,28 @@ class LudoRoom {
         target.isActive = true;
         target.connected = true;
         target.name = _sanitizeName(playerName, target.color);
+        target.avatar =
+            avatar ?? PlayerAvatar.defaultForColor(target.color, isBot: false);
+        target.diceStyle = diceStyle ?? DiceStyle.classic;
         if (archetype != null) {
           target.archetype = archetype;
         }
+        if (notice != null) {
+          notice = '$notice Assigned you to ${_defaultColorName(target.color)}.';
+        }
         onStateChanged(this);
-        return target;
+        return (target, notice);
       }
     }
 
     // Spectating (all 4 human seats taken or game already started).
     onStateChanged(this);
-    return null;
+    return (
+      null,
+      phase == RoomPhase.lobby
+          ? 'All 4 seats are already taken — joined as spectator.'
+          : 'Match already started — joined as spectator.',
+    );
   }
 
   PlayerSeat? _firstAvailableSeat() {
@@ -200,6 +229,9 @@ class LudoRoom {
     final PlayerSeat? current = seatForClient(clientId);
     final TokenArchetype preservedArchetype =
         current?.archetype ?? TokenArchetype.classic;
+    final PlayerAvatar preservedAvatar =
+        current?.avatar ?? PlayerAvatar.defaultForColor(targetColor, isBot: false);
+    final DiceStyle preservedDice = current?.diceStyle ?? DiceStyle.classic;
 
     if (current != null && current.color != targetColor) {
       current.clientId = null;
@@ -207,6 +239,8 @@ class LudoRoom {
       current.isActive = true;
       current.connected = false;
       current.name = _defaultColorName(current.color);
+      current.avatar = PlayerAvatar.bot;
+      current.diceStyle = DiceStyle.classic;
     }
 
     target.clientId = clientId;
@@ -218,6 +252,8 @@ class LudoRoom {
       target.color,
     );
     target.archetype = preservedArchetype;
+    target.avatar = preservedAvatar;
+    target.diceStyle = preservedDice;
 
     onStateChanged(this);
     return null;
@@ -236,6 +272,7 @@ class LudoRoom {
     target.isBot = false;
     target.connected = true;
     target.name = _sanitizeName(playerName, target.color);
+    target.avatar = PlayerAvatar.defaultForColor(target.color, isBot: false);
     onStateChanged(this);
     return null;
   }
@@ -257,6 +294,8 @@ class LudoRoom {
       seat.connected = false;
       seat.isBot = true;
       seat.name = _defaultColorName(seat.color);
+      seat.avatar = PlayerAvatar.bot;
+      seat.diceStyle = DiceStyle.classic;
       if (phase == RoomPhase.playing &&
           currentPlayer.color == seat.color &&
           !_hasRolledThisTurn &&
@@ -290,6 +329,38 @@ class LudoRoom {
       return 'You can only change your own token style.';
     }
     seat.archetype = archetype;
+    onStateChanged(this);
+    return null;
+  }
+
+  String? setAvatar(
+    String clientId,
+    LudoColor color,
+    PlayerAvatar avatar,
+  ) {
+    touch();
+    final PlayerSeat seat = seatForColor(color);
+    final bool isHost = clientId == hostClientId;
+    if (seat.clientId != clientId && !(isHost && seat.isBot)) {
+      return 'You can only change your own avatar.';
+    }
+    seat.avatar = avatar;
+    onStateChanged(this);
+    return null;
+  }
+
+  String? setDiceStyle(
+    String clientId,
+    LudoColor color,
+    DiceStyle diceStyle,
+  ) {
+    touch();
+    final PlayerSeat seat = seatForColor(color);
+    final bool isHost = clientId == hostClientId;
+    if (seat.clientId != clientId && !(isHost && seat.isBot)) {
+      return 'You can only change your own dice style.';
+    }
+    seat.diceStyle = diceStyle;
     onStateChanged(this);
     return null;
   }
@@ -981,6 +1052,25 @@ class LudoRoom {
       }
     }
     return threats;
+  }
+
+  Map<String, dynamic> toPreviewJson() {
+    return {
+      'type': 'room_preview',
+      'roomCode': roomCode,
+      'found': true,
+      'phase': phase.name,
+      'seats': seats
+          .map((s) => {
+                'color': s.color.name,
+                'taken': s.clientId != null,
+                'occupantName': s.name,
+                'isBot': s.isBot,
+                'isActive': s.isActive,
+                'avatar': s.avatar.name,
+              })
+          .toList(),
+    };
   }
 
   Map<String, dynamic> toSnapshotFor(String clientId) {

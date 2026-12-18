@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:ludo_game/logic/board_coordinates.dart';
+import 'package:ludo_game/models/cosmetics.dart';
 import 'package:ludo_game/models/online_models.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
@@ -62,6 +63,8 @@ class GameController extends ChangeNotifier {
 
   MultiplayerClient? _multiplayerClient;
   StreamSubscription<Map<String, dynamic>>? _roomStateSub;
+  StreamSubscription<Map<String, dynamic>>? _roomPreviewSub;
+  StreamSubscription<String>? _roomNoticeSub;
   StreamSubscription<String>? _roomErrorSub;
   StreamSubscription<void>? _leftRoomSub;
   bool _isOnline = false;
@@ -71,7 +74,10 @@ class GameController extends ChangeNotifier {
   String? _localClientId;
   LudoColor? _localPlayerColor;
   String? _onlineError;
+  String? _onlineNotice;
+  Map<String, dynamic>? _roomPreview;
   void Function(String message)? onOnlineError;
+  void Function(String message)? onOnlineNotice;
 
   GameController({MultiplayerClient? multiplayerClient, Random? rng})
       : _rng = rng ?? Random() {
@@ -94,6 +100,8 @@ class GameController extends ChangeNotifier {
       _multiplayerClient?.status ?? OnlineConnectionStatus.disconnected;
   String? get onlineServerUrl => _multiplayerClient?.serverUrl;
   String? get onlineError => _onlineError;
+  String? get onlineNotice => _onlineNotice;
+  Map<String, dynamic>? get roomPreview => _roomPreview;
 
   bool get canLocalHumanInteract {
     if (!_isOnline) {
@@ -109,6 +117,8 @@ class GameController extends ChangeNotifier {
   void attachMultiplayerClient(MultiplayerClient client) {
     if (_multiplayerClient == client) return;
     _roomStateSub?.cancel();
+    _roomPreviewSub?.cancel();
+    _roomNoticeSub?.cancel();
     _roomErrorSub?.cancel();
     _leftRoomSub?.cancel();
     _multiplayerClient?.removeListener(_onClientStatusChanged);
@@ -116,6 +126,15 @@ class GameController extends ChangeNotifier {
     _multiplayerClient = client;
     client.addListener(_onClientStatusChanged);
     _roomStateSub = client.onRoomState.listen(applyRemoteSnapshot);
+    _roomPreviewSub = client.onRoomPreview.listen((preview) {
+      _roomPreview = preview;
+      notifyListeners();
+    });
+    _roomNoticeSub = client.onNotice.listen((message) {
+      _onlineNotice = message;
+      onOnlineNotice?.call(message);
+      notifyListeners();
+    });
     _roomErrorSub = client.onError.listen((message) {
       _onlineError = message;
       onOnlineError?.call(message);
@@ -124,6 +143,25 @@ class GameController extends ChangeNotifier {
     _leftRoomSub = client.onLeftRoom.listen((_) {
       _resetToLocalOfflineDefaults();
     });
+  }
+
+  Future<void> peekOnlineRoom({
+    required String wsUrl,
+    required String roomCode,
+  }) async {
+    final String normalized = roomCode.trim().toUpperCase();
+    if (normalized.length < 4) {
+      _roomPreview = null;
+      notifyListeners();
+      return;
+    }
+    final client = _ensureMultiplayerClient();
+    await client.peekRoom(wsUrl: wsUrl, roomCode: normalized);
+  }
+
+  void clearRoomPreview() {
+    _roomPreview = null;
+    notifyListeners();
   }
 
   void _onClientStatusChanged() {
@@ -135,6 +173,8 @@ class GameController extends ChangeNotifier {
     required String playerName,
     LudoColor? preferredColor,
     TokenArchetype? archetype,
+    PlayerAvatar? avatar,
+    DiceStyle? diceStyle,
   }) async {
     final client = _ensureMultiplayerClient();
     final String clientId = ClientIdentityStore.getOrCreateClientId();
@@ -142,6 +182,7 @@ class GameController extends ChangeNotifier {
     ClientIdentityStore.setSavedServerUrl(wsUrl);
     _localClientId = clientId;
     _onlineError = null;
+    _onlineNotice = null;
     notifyListeners();
 
     await client.connectAndSend(
@@ -154,6 +195,8 @@ class GameController extends ChangeNotifier {
         'playerName': playerName.trim(),
         if (preferredColor != null) 'preferredColor': preferredColor.name,
         if (archetype != null) 'archetype': archetype.name,
+        if (avatar != null) 'avatar': avatar.name,
+        if (diceStyle != null) 'diceStyle': diceStyle.name,
       },
     );
   }
@@ -163,6 +206,9 @@ class GameController extends ChangeNotifier {
     required String roomCode,
     required String playerName,
     LudoColor? preferredColor,
+    TokenArchetype? archetype,
+    PlayerAvatar? avatar,
+    DiceStyle? diceStyle,
   }) async {
     final client = _ensureMultiplayerClient();
     final String clientId = ClientIdentityStore.getOrCreateClientId();
@@ -170,6 +216,7 @@ class GameController extends ChangeNotifier {
     ClientIdentityStore.setSavedServerUrl(wsUrl);
     _localClientId = clientId;
     _onlineError = null;
+    _onlineNotice = null;
     notifyListeners();
 
     await client.connectAndSend(
@@ -182,6 +229,9 @@ class GameController extends ChangeNotifier {
         'clientId': clientId,
         'playerName': playerName.trim(),
         if (preferredColor != null) 'preferredColor': preferredColor.name,
+        if (archetype != null) 'archetype': archetype.name,
+        if (avatar != null) 'avatar': avatar.name,
+        if (diceStyle != null) 'diceStyle': diceStyle.name,
       },
     );
   }
@@ -250,10 +300,14 @@ class GameController extends ChangeNotifier {
       player.isActive = true;
       player.isConnected = true;
       player.clientId = null;
+      player.avatar = PlayerAvatar.defaultForColor(player.color, isBot: isBot);
+      player.diceStyle = DiceStyle.classic;
       for (final token in player.tokens) {
         token.stepIndex = -1;
       }
     }
+    _roomPreview = null;
+    _onlineNotice = null;
     for (final color in LudoColor.values) {
       _hasCapturedOpponent[color] = false;
     }
@@ -285,6 +339,12 @@ class GameController extends ChangeNotifier {
         seat.isActive = (item['isActive'] as bool?) ?? true;
         seat.isConnected = (item['connected'] as bool?) ?? true;
         seat.clientId = item['clientId'] as String?;
+        seat.avatar = PlayerAvatar.tryParse(
+          item['avatar'] as String?,
+          color: color,
+          isBot: seat.isBot,
+        );
+        seat.diceStyle = DiceStyle.tryParse(item['diceStyle'] as String?);
 
         final TokenArchetype archetype =
             _parseArchetype(item['archetype'] as String?);
@@ -496,6 +556,50 @@ class GameController extends ChangeNotifier {
         for (final token in player.tokens) {
           token.archetype = archetype;
         }
+        break;
+      }
+    }
+    notifyListeners();
+  }
+
+  PlayerAvatar avatarForColor(LudoColor color) {
+    return players.firstWhere((p) => p.color == color).avatar;
+  }
+
+  void setPlayerAvatar(LudoColor color, PlayerAvatar avatar) {
+    if (_isOnline) {
+      _multiplayerClient?.send({
+        'type': 'set_avatar',
+        'color': color.name,
+        'avatar': avatar.name,
+      });
+      return;
+    }
+    for (final player in players) {
+      if (player.color == color) {
+        player.avatar = avatar;
+        break;
+      }
+    }
+    notifyListeners();
+  }
+
+  DiceStyle diceStyleForColor(LudoColor color) {
+    return players.firstWhere((p) => p.color == color).diceStyle;
+  }
+
+  void setPlayerDiceStyle(LudoColor color, DiceStyle diceStyle) {
+    if (_isOnline) {
+      _multiplayerClient?.send({
+        'type': 'set_dice_style',
+        'color': color.name,
+        'diceStyle': diceStyle.name,
+      });
+      return;
+    }
+    for (final player in players) {
+      if (player.color == color) {
+        player.diceStyle = diceStyle;
         break;
       }
     }
@@ -1240,6 +1344,8 @@ class GameController extends ChangeNotifier {
     _stepTimer?.cancel();
     _burstTimer?.cancel();
     _roomStateSub?.cancel();
+    _roomPreviewSub?.cancel();
+    _roomNoticeSub?.cancel();
     _roomErrorSub?.cancel();
     _leftRoomSub?.cancel();
     _multiplayerClient?.removeListener(_onClientStatusChanged);

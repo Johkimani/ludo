@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:ludo_game/logic/board_coordinates.dart';
 import 'package:ludo_game/logic/game_controller.dart';
+import 'package:ludo_game/models/cosmetics.dart';
 import 'package:ludo_game/models/online_models.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/services/client_identity.dart';
+import 'package:ludo_game/widgets/dice_style_picker.dart';
+import 'package:ludo_game/widgets/player_avatar_widget.dart';
 import 'package:ludo_game/widgets/token_style_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,8 +34,13 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
 
   late bool _isJoinMode;
   LudoColor _preferredColor = LudoColor.red;
+  TokenArchetype _preferredArchetype = TokenArchetype.classic;
+  PlayerAvatar _preferredAvatar = PlayerAvatar.knight;
+  DiceStyle _preferredDiceStyle = DiceStyle.classic;
   bool _showServerConfig = false;
+  bool _isSubmitting = false;
   String? _localValidationError;
+  Timer? _peekDebounce;
 
   @override
   void initState() {
@@ -48,15 +58,53 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
         widget.initialRoomCode != null && widget.initialRoomCode!.isNotEmpty;
 
     widget.controller.addListener(_onControllerUpdate);
+
+    if (_isJoinMode && _codeController.text.trim().length >= 4) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !widget.controller.isOnline) {
+          _triggerPeek();
+        }
+      });
+    }
+  }
+
+  void _triggerPeek() {
+    final String code = _codeController.text.trim().toUpperCase();
+    final String wsUrl = _serverUrlController.text.trim();
+    if (code.length >= 6 && wsUrl.isNotEmpty && !widget.controller.isOnline) {
+      widget.controller.peekOnlineRoom(wsUrl: wsUrl, roomCode: code);
+    } else if (code.length < 6) {
+      widget.controller.clearRoomPreview();
+    }
   }
 
   void _onControllerUpdate() {
     if (!mounted) return;
+    // If preview reports our selected color is already taken, auto-switch to first open color
+    final preview = widget.controller.roomPreview;
+    if (_isJoinMode && preview != null && preview['found'] == true) {
+      final dynamic rawSeats = preview['seats'];
+      if (rawSeats is List) {
+        final Map<String, bool> takenByColor = {
+          for (final s in rawSeats.whereType<Map>())
+            if (s['color'] is String) s['color'] as String: s['taken'] == true,
+        };
+        if (takenByColor[_preferredColor.name] == true) {
+          for (final c in LudoColor.values) {
+            if (takenByColor[c.name] != true) {
+              _preferredColor = c;
+              break;
+            }
+          }
+        }
+      }
+    }
     setState(() {});
   }
 
   @override
   void dispose() {
+    _peekDebounce?.cancel();
     widget.controller.removeListener(_onControllerUpdate);
     _nameController.dispose();
     _codeController.dispose();
@@ -82,21 +130,36 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
       return;
     }
 
-    setState(() => _localValidationError = null);
+    setState(() {
+      _localValidationError = null;
+      _isSubmitting = true;
+    });
 
-    if (_isJoinMode) {
-      await widget.controller.joinOnlineRoom(
-        wsUrl: wsUrl,
-        roomCode: code,
-        playerName: name,
-        preferredColor: _preferredColor,
-      );
-    } else {
-      await widget.controller.createOnlineRoom(
-        wsUrl: wsUrl,
-        playerName: name,
-        preferredColor: _preferredColor,
-      );
+    try {
+      if (_isJoinMode) {
+        await widget.controller.joinOnlineRoom(
+          wsUrl: wsUrl,
+          roomCode: code,
+          playerName: name,
+          preferredColor: _preferredColor,
+          archetype: _preferredArchetype,
+          avatar: _preferredAvatar,
+          diceStyle: _preferredDiceStyle,
+        );
+      } else {
+        await widget.controller.createOnlineRoom(
+          wsUrl: wsUrl,
+          playerName: name,
+          preferredColor: _preferredColor,
+          archetype: _preferredArchetype,
+          avatar: _preferredAvatar,
+          diceStyle: _preferredDiceStyle,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
@@ -173,8 +236,7 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
   }
 
   Widget _buildSetupBody() {
-    final bool isConnecting =
-        widget.controller.connectionStatus == OnlineConnectionStatus.connecting;
+    final bool isConnecting = _isSubmitting;
     final String? errorText =
         _localValidationError ?? widget.controller.onlineError;
 
@@ -208,6 +270,11 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                 _isJoinMode = selection.first;
                 _localValidationError = null;
               });
+              if (_isJoinMode) {
+                _triggerPeek();
+              } else {
+                widget.controller.clearRoomPreview();
+              }
             },
           ),
         ),
@@ -229,6 +296,13 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                   controller: _codeController,
                   textCapitalization: TextCapitalization.characters,
                   maxLength: 8,
+                  onChanged: (_) {
+                    _peekDebounce?.cancel();
+                    _peekDebounce = Timer(
+                      const Duration(milliseconds: 320),
+                      _triggerPeek,
+                    );
+                  },
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 16,
@@ -240,41 +314,170 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                 ),
               ],
               const SizedBox(height: 10),
-              const Text(
-                'Preferred Color',
-                style: TextStyle(fontSize: 11.5, color: Colors.white70),
+              Builder(
+                builder: (context) {
+                  final preview = _isJoinMode ? widget.controller.roomPreview : null;
+                  final bool hasPreview = preview != null &&
+                      preview['found'] == true &&
+                      preview['roomCode'] ==
+                          _codeController.text.trim().toUpperCase();
+                  final Map<String, Map<String, dynamic>> previewSeats = {};
+                  if (hasPreview && preview['seats'] is List) {
+                    for (final s in (preview['seats'] as List).whereType<Map>()) {
+                      final key = s['color'] as String?;
+                      if (key != null) {
+                        previewSeats[key] = Map<String, dynamic>.from(s);
+                      }
+                    }
+                  }
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Text(
+                            'Preferred Color',
+                            style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                          ),
+                          const Spacer(),
+                          if (_isJoinMode && hasPreview)
+                            const Text(
+                              'Live seat status',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF4ADE80),
+                              ),
+                            )
+                          else if (_isJoinMode &&
+                              preview != null &&
+                              preview['found'] == false &&
+                              _codeController.text.trim().length >= 6)
+                            const Text(
+                              'Room not found',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFFCA5A5),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: LudoColor.values.map((color) {
+                          final seatInfo = previewSeats[color.name];
+                          final bool isTaken =
+                              seatInfo != null && seatInfo['taken'] == true;
+                          final String? occupantName =
+                              seatInfo?['occupantName'] as String?;
+                          final bool selected =
+                              !isTaken && _preferredColor == color;
+                          final Color c = BoardCoordinates.primaryColor(color);
+
+                          return ChoiceChip(
+                            label: Text(
+                              isTaken
+                                  ? '${color.name.toUpperCase()} · ${occupantName ?? "TAKEN"}'
+                                  : color.name.toUpperCase(),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: isTaken
+                                    ? Colors.white38
+                                    : (selected
+                                        ? const Color(0xFF0F172A)
+                                        : Colors.white),
+                              ),
+                            ),
+                            avatar: isTaken
+                                ? const Icon(
+                                    Icons.lock_rounded,
+                                    size: 13,
+                                    color: Colors.white54,
+                                  )
+                                : CircleAvatar(
+                                    backgroundColor: c,
+                                    radius: 6,
+                                  ),
+                            selected: selected,
+                            selectedColor: const Color(0xFFFBBF24),
+                            disabledColor:
+                                const Color(0xFF0F172A).withValues(alpha: 0.6),
+                            backgroundColor: const Color(0xFF1E3A8A),
+                            side: BorderSide(
+                              color: isTaken
+                                  ? Colors.white12
+                                  : (selected
+                                      ? const Color(0xFFFBBF24)
+                                      : Colors.white24),
+                            ),
+                            onSelected: isTaken
+                                ? null
+                                : (_) {
+                                    setState(() {
+                                      _preferredColor = color;
+                                      _preferredAvatar =
+                                          PlayerAvatar.defaultForColor(color);
+                                    });
+                                  },
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Token Style',
+                    style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                  ),
+                  TokenStyleButton(
+                    color: _preferredColor,
+                    selected: _preferredArchetype,
+                    onSelected: (value) =>
+                        setState(() => _preferredArchetype = value),
+                  ),
+                ],
               ),
               const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: LudoColor.values.map((color) {
-                  final bool selected = _preferredColor == color;
-                  final Color c = BoardCoordinates.primaryColor(color);
-                  return ChoiceChip(
-                    label: Text(
-                      color.name.toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: selected ? const Color(0xFF0F172A) : Colors.white,
-                      ),
-                    ),
-                    avatar: CircleAvatar(
-                      backgroundColor: c,
-                      radius: 6,
-                    ),
-                    selected: selected,
-                    selectedColor: const Color(0xFFFBBF24),
-                    backgroundColor: const Color(0xFF1E3A8A),
-                    side: BorderSide(
-                      color: selected ? const Color(0xFFFBBF24) : Colors.white24,
-                    ),
-                    onSelected: (_) {
-                      setState(() => _preferredColor = color);
-                    },
-                  );
-                }).toList(),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Avatar',
+                    style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                  ),
+                  AvatarStyleButton(
+                    color: _preferredColor,
+                    selected: _preferredAvatar,
+                    onSelected: (value) =>
+                        setState(() => _preferredAvatar = value),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Dice Theme',
+                    style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                  ),
+                  DiceStyleButton(
+                    color: _preferredColor,
+                    selected: _preferredDiceStyle,
+                    onSelected: (value) =>
+                        setState(() => _preferredDiceStyle = value),
+                  ),
+                ],
               ),
             ],
           ),
@@ -574,11 +777,13 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
     final bool canChangeArchetype =
         isYou || (isHost && seat.isBot && seat.isActive);
     final bool canClaimInLobby = isLobby && seat.clientId == null;
+    final bool isTakenByOther = seat.clientId != null && !isYou;
     final bool canTakeOverMidGame =
         !isLobby && ctrl.isSpectator && seat.isBot && seat.isActive;
 
     final List<String> tags = [];
     if (isYou) tags.add('YOU');
+    if (isTakenByOther) tags.add('TAKEN');
     if (isSeatHost) tags.add('HOST');
     if (!seat.isActive) {
       tags.add('OFF');
@@ -588,29 +793,47 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
       tags.add('AWAY');
     }
 
+    final String seatSubtitle = !seat.isActive
+        ? 'Seat disabled'
+        : seat.isBot
+            ? 'Bot · Open to Claim'
+            : (isYou ? 'Claimed by you' : 'Taken by ${seat.name}');
+
     return _sectionCard(
       child: Column(
         children: [
           Row(
             children: [
-              Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: pColor,
-                  border: Border.all(color: Colors.white, width: 1.4),
-                ),
+              PlayerAvatarBadge(
+                avatar: seat.avatar,
+                color: seat.color,
+                size: 32,
+                isCurrentTurn: isYou,
+                isBot: seat.isBot,
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  seat.name.toUpperCase(),
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${seat.color.name.toUpperCase()} · ${seat.name.toUpperCase()}',
+                      style: const TextStyle(
+                        fontSize: 12.2,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      seatSubtitle,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: isTakenByOther
+                            ? const Color(0xFFFCA5A5)
+                            : Colors.white60,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               if (tags.isNotEmpty)
@@ -622,16 +845,31 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                   decoration: BoxDecoration(
                     color: isYou
                         ? const Color(0xFFFBBF24)
-                        : Colors.white.withValues(alpha: 0.14),
+                        : isTakenByOther
+                            ? const Color(0xFF991B1B).withValues(alpha: 0.75)
+                            : Colors.white.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  child: Text(
-                    tags.join(' · '),
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w900,
-                      color: isYou ? const Color(0xFF0F172A) : Colors.white,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isTakenByOther) ...[
+                        const Icon(
+                          Icons.lock_rounded,
+                          size: 10,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 3),
+                      ],
+                      Text(
+                        tags.join(' · '),
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w900,
+                          color: isYou ? const Color(0xFF0F172A) : Colors.white,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               if (canClaimInLobby) ...[
@@ -678,6 +916,40 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                   selected: ctrl.archetypeForColor(seat.color),
                   onSelected: (value) {
                     ctrl.setPlayerArchetype(seat.color, value);
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Avatar',
+                  style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                ),
+                AvatarStyleButton(
+                  color: seat.color,
+                  selected: ctrl.avatarForColor(seat.color),
+                  onSelected: (value) {
+                    ctrl.setPlayerAvatar(seat.color, value);
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Dice Theme',
+                  style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                ),
+                DiceStyleButton(
+                  color: seat.color,
+                  selected: ctrl.diceStyleForColor(seat.color),
+                  onSelected: (value) {
+                    ctrl.setPlayerDiceStyle(seat.color, value);
                   },
                 ),
               ],

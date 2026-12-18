@@ -3,8 +3,10 @@ import 'package:ludo_game/logic/game_controller.dart';
 import 'package:ludo_game/models/online_models.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
+import 'package:ludo_game/widgets/dice_style_picker.dart';
 import 'package:ludo_game/widgets/ludo_board.dart';
 import 'package:ludo_game/widgets/online_room_dialog.dart';
+import 'package:ludo_game/widgets/player_avatar_widget.dart';
 import 'package:ludo_game/widgets/player_hud_card.dart';
 import 'package:ludo_game/widgets/token_style_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,6 +33,12 @@ class _GameScreenState extends State<GameScreen>
     super.initState();
     _controller.addListener(_onControllerChanged);
     _controller.onOnlineError = (message) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    };
+    _controller.onOnlineNotice = (message) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
@@ -359,6 +367,59 @@ class _GameScreenState extends State<GameScreen>
                                                       player.color),
                                               onSelected: (value) {
                                                 _controller.setPlayerArchetype(
+                                                  player.color,
+                                                  value,
+                                                );
+                                                setDialogState(() {});
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            const Text(
+                                              'Avatar',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: Colors.white70,
+                                              ),
+                                            ),
+                                            AvatarStyleButton(
+                                              color: player.color,
+                                              selected: _controller
+                                                  .avatarForColor(player.color),
+                                              onSelected: (value) {
+                                                _controller.setPlayerAvatar(
+                                                  player.color,
+                                                  value,
+                                                );
+                                                setDialogState(() {});
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            const Text(
+                                              'Dice Theme',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: Colors.white70,
+                                              ),
+                                            ),
+                                            DiceStyleButton(
+                                              color: player.color,
+                                              selected: _controller
+                                                  .diceStyleForColor(
+                                                      player.color),
+                                              onSelected: (value) {
+                                                _controller.setPlayerDiceStyle(
                                                   player.color,
                                                   value,
                                                 );

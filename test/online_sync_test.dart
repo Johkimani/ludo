@@ -246,7 +246,9 @@ void main() {
     testWidgets('OnlineRoomDialog renders create/join and pre-filled room code', (
       WidgetTester tester,
     ) async {
-      final controller = GameController();
+      final fakeChannel = _FakeWebSocketChannel();
+      final client = MultiplayerClient(channelFactory: (_) => fakeChannel);
+      final controller = GameController(multiplayerClient: client);
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(
@@ -264,6 +266,45 @@ void main() {
       expect(find.text('PLAY WITH FRIENDS'), findsOneWidget);
       expect(find.text('JOIN ROOM'), findsOneWidget);
       expect(find.text('ABC123'), findsOneWidget);
+    });
+
+    testWidgets('OnlineRoomDialog shows live taken-seat indicator from peek_room', (
+      WidgetTester tester,
+    ) async {
+      final fakeChannel = _FakeWebSocketChannel();
+      final client = MultiplayerClient(channelFactory: (_) => fakeChannel);
+      final controller = GameController(multiplayerClient: client);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OnlineRoomDialog(
+              controller: controller,
+              initialRoomCode: 'ABC123',
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      fakeChannel.incoming.add(jsonEncode({
+        'type': 'room_preview',
+        'roomCode': 'ABC123',
+        'found': true,
+        'phase': 'lobby',
+        'seats': [
+          {'color': 'red', 'taken': false, 'occupantName': 'Red', 'isBot': true},
+          {'color': 'green', 'taken': false, 'occupantName': 'Green', 'isBot': true},
+          {'color': 'yellow', 'taken': false, 'occupantName': 'Yellow', 'isBot': true},
+          {'color': 'blue', 'taken': true, 'occupantName': 'Kim', 'isBot': false},
+        ],
+      }));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Live seat status'), findsOneWidget);
+      expect(find.text('BLUE · Kim'), findsOneWidget);
+      expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
     });
   });
 }

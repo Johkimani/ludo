@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ludo_game/models/cosmetics.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/widgets/capture_combat_fx.dart';
+import 'package:ludo_game/widgets/dice_style_picker.dart';
 import 'package:ludo_game/widgets/ludo_board.dart';
+import 'package:ludo_game/widgets/player_avatar_widget.dart';
 import 'package:ludo_game/widgets/token_figurine.dart';
 import 'package:ludo_game/widgets/token_style_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -169,8 +172,54 @@ void main() {
       );
 
       expect(find.byType(CaptureCombatFx), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('DiceStyleButton and AvatarStyleButton open galleries and select items', (
+    WidgetTester tester,
+  ) async {
+    DiceStyle dice = DiceStyle.classic;
+    PlayerAvatar avatar = PlayerAvatar.knight;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              return Column(
+                children: [
+                  DiceStyleButton(
+                    color: LudoColor.blue,
+                    selected: dice,
+                    onSelected: (v) => setState(() => dice = v),
+                  ),
+                  AvatarStyleButton(
+                    color: LudoColor.blue,
+                    selected: avatar,
+                    onSelected: (v) => setState(() => avatar = v),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(DiceStyleButton));
+    await tester.pumpAndSettle();
+    expect(find.text('BLUE DICE THEME'), findsOneWidget);
+    await tester.tap(find.text('Bluefire Ice'));
+    await tester.pumpAndSettle();
+    expect(dice, DiceStyle.bluefire);
+
+    await tester.tap(find.byType(AvatarStyleButton));
+    await tester.pumpAndSettle();
+    expect(find.text('BLUE PLAYER AVATAR'), findsOneWidget);
+    await tester.tap(find.text('Shadow Rogue'));
+    await tester.pumpAndSettle();
+    expect(avatar, PlayerAvatar.ninja);
   });
 }

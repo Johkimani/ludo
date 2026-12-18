@@ -77,6 +77,9 @@ class RoomManager {
       case 'ping':
         connection.sendJson({'type': 'pong'});
         return;
+      case 'peek_room':
+        _handlePeekRoom(connection, msg);
+        return;
       case 'create_room':
         _handleCreateRoom(session, msg);
         return;
@@ -91,6 +94,29 @@ class RoomManager {
     }
   }
 
+  void _handlePeekRoom(ClientConnection connection, Map<String, dynamic> msg) {
+    final String roomCode =
+        ((msg['roomCode'] as String?) ?? '').trim().toUpperCase();
+    if (roomCode.isEmpty) {
+      connection.sendJson({
+        'type': 'room_preview',
+        'roomCode': roomCode,
+        'found': false,
+      });
+      return;
+    }
+    final LudoRoom? room = _rooms[roomCode];
+    if (room == null) {
+      connection.sendJson({
+        'type': 'room_preview',
+        'roomCode': roomCode,
+        'found': false,
+      });
+      return;
+    }
+    connection.sendJson(room.toPreviewJson());
+  }
+
   void _handleCreateRoom(ClientSession session, Map<String, dynamic> msg) {
     _detachFromCurrentRoom(session);
 
@@ -100,6 +126,10 @@ class RoomManager {
         LudoColor.tryParse(msg['preferredColor'] as String?);
     final TokenArchetype? archetype =
         TokenArchetype.tryParse(msg['archetype'] as String?);
+    final PlayerAvatar? avatar =
+        PlayerAvatar.tryParse(msg['avatar'] as String?);
+    final DiceStyle? diceStyle =
+        DiceStyle.tryParse(msg['diceStyle'] as String?);
 
     final String roomCode = _generateUniqueRoomCode();
     final LudoRoom room = LudoRoom(
@@ -113,6 +143,8 @@ class RoomManager {
       playerName: playerName,
       preferredColor: preferredColor,
       archetype: archetype,
+      avatar: avatar,
+      diceStyle: diceStyle,
     );
 
     _rooms[roomCode] = room;
@@ -149,16 +181,28 @@ class RoomManager {
         LudoColor.tryParse(msg['preferredColor'] as String?);
     final TokenArchetype? archetype =
         TokenArchetype.tryParse(msg['archetype'] as String?);
+    final PlayerAvatar? avatar =
+        PlayerAvatar.tryParse(msg['avatar'] as String?);
+    final DiceStyle? diceStyle =
+        DiceStyle.tryParse(msg['diceStyle'] as String?);
 
     session.clientId = clientId;
     session.roomCode = roomCode;
 
-    room.joinOrReconnect(
+    final (_, String? notice) = room.joinOrReconnect(
       clientId: clientId,
       playerName: playerName,
       preferredColor: preferredColor,
       archetype: archetype,
+      avatar: avatar,
+      diceStyle: diceStyle,
     );
+    if (notice != null) {
+      session.connection.sendJson({
+        'type': 'notice',
+        'message': notice,
+      });
+    }
   }
 
   void _handleLeaveRoom(ClientSession session) {
@@ -242,6 +286,24 @@ class RoomManager {
           error = 'Invalid token style selection.';
         } else {
           error = room.setArchetype(clientId, color, archetype);
+        }
+        break;
+      case 'set_avatar':
+        final color = LudoColor.tryParse(msg['color'] as String?);
+        final avatar = PlayerAvatar.tryParse(msg['avatar'] as String?);
+        if (color == null || avatar == null) {
+          error = 'Invalid avatar selection.';
+        } else {
+          error = room.setAvatar(clientId, color, avatar);
+        }
+        break;
+      case 'set_dice_style':
+        final color = LudoColor.tryParse(msg['color'] as String?);
+        final diceStyle = DiceStyle.tryParse(msg['diceStyle'] as String?);
+        if (color == null || diceStyle == null) {
+          error = 'Invalid dice style selection.';
+        } else {
+          error = room.setDiceStyle(clientId, color, diceStyle);
         }
         break;
       case 'update_settings':

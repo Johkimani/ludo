@@ -1,3 +1,4 @@
+import 'package:ludo_game/models/cosmetics.dart';
 import 'token.dart';
 
 class Player {
@@ -8,6 +9,8 @@ class Player {
   bool isActive;
   bool isConnected;
   String? clientId;
+  PlayerAvatar avatar;
+  DiceStyle diceStyle;
 
   Player({
     required this.color,
@@ -16,7 +19,10 @@ class Player {
     this.isActive = true,
     this.isConnected = true,
     this.clientId,
-  }) : tokens = List.generate(
+    PlayerAvatar? avatar,
+    this.diceStyle = DiceStyle.classic,
+  })  : avatar = avatar ?? PlayerAvatar.defaultForColor(color, isBot: isBot),
+        tokens = List.generate(
           4,
           (index) => LudoToken(id: index, color: color),
         );
