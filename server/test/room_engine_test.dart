@@ -198,5 +198,47 @@ void main() {
       room.dispose();
       captureRoom.dispose();
     });
+
+    test('single-die roll of 6 grants bonus roll and supports new archetypes', () async {
+      final room = LudoRoom(
+        roomCode: 'TEST03',
+        hostClientId: 'c1',
+        onStateChanged: (_) {},
+        rng: _FixedRandom([5, 1]),
+      );
+      room.assignHostSeat(
+        clientId: 'c1',
+        playerName: 'Kim',
+        archetype: TokenArchetype.headless,
+      );
+      room.joinOrReconnect(
+        clientId: 'c2',
+        playerName: 'Alex',
+        archetype: TokenArchetype.starfish,
+      );
+      room.updateSettings('c1', gameSpeed: GameSpeed.fast, seatModes: {
+        'yellow': 'off',
+        'blue': 'off',
+      });
+      room.startGame('c1');
+
+      expect(room.seatForColor(LudoColor.red).archetype, TokenArchetype.headless);
+      expect(room.seatForColor(LudoColor.green).archetype, TokenArchetype.starfish);
+
+      // Red rolls 6 -> token leaves yard -> keeps turn!
+      room.rollDice(clientId: 'c1');
+      room.moveToken(tokenId: 0, clientId: 'c1');
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(room.seatForColor(LudoColor.red).tokens[0].stepIndex, 0);
+      expect(room.currentPlayer.color, LudoColor.red);
+
+      // Red rolls 2 -> 1 token on board -> auto-moves to step 2 -> turn passes to Green.
+      room.rollDice(clientId: 'c1');
+      await Future<void>.delayed(const Duration(milliseconds: 360));
+      expect(room.seatForColor(LudoColor.red).tokens[0].stepIndex, 2);
+      expect(room.currentPlayer.color, LudoColor.green);
+
+      room.dispose();
+    });
   });
 }

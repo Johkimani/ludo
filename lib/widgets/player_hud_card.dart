@@ -193,7 +193,8 @@ class _PlayerHudCardState extends State<PlayerHudCard>
     final bool isSpent = _isDieSpent(dieIndex, face);
 
     return GestureDetector(
-      onTap: () {
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) {
         if (widget.canRoll) {
           widget.onRoll();
         } else if (widget.canPickDie && !isSpent && widget.onSelectDie != null) {

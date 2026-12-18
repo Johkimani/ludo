@@ -21,7 +21,7 @@ enum GameSpeed {
 }
 
 class GameController extends ChangeNotifier {
-  final Random _rng = Random();
+  final Random _rng;
   Timer? _botTimer;
   Timer? _stepTimer;
   Timer? _burstTimer;
@@ -73,7 +73,8 @@ class GameController extends ChangeNotifier {
   String? _onlineError;
   void Function(String message)? onOnlineError;
 
-  GameController({MultiplayerClient? multiplayerClient}) {
+  GameController({MultiplayerClient? multiplayerClient, Random? rng})
+      : _rng = rng ?? Random() {
     if (multiplayerClient != null) {
       attachMultiplayerClient(multiplayerClient);
     }
@@ -1113,8 +1114,11 @@ class GameController extends ChangeNotifier {
   }
 
   void _finishTurnAfterDiceExhausted() {
+    final bool rolledBonusSix = !_useDoubleDice && _dieOne == 6;
     final bool grantBonus =
-        _turnEarnedBonus || (_isDoublesRoll() && _consecutiveDoubles < 3);
+        _turnEarnedBonus ||
+        rolledBonusSix ||
+        (_isDoublesRoll() && _consecutiveDoubles < 3);
 
     _remainingDice = [];
     _selectedDieIndex = null;

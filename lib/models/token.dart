@@ -10,7 +10,11 @@ enum TokenArchetype {
   runner,
   dragon,
   robot,
-  ufo;
+  ufo,
+  headless,
+  reaper,
+  brawler,
+  starfish;
 
   String get displayName {
     switch (this) {
@@ -24,6 +28,14 @@ enum TokenArchetype {
         return 'Mecha Bot';
       case TokenArchetype.ufo:
         return 'Alien UFO';
+      case TokenArchetype.headless:
+        return 'No-Head Ned';
+      case TokenArchetype.reaper:
+        return 'Scythe Guy';
+      case TokenArchetype.brawler:
+        return 'Timber Cat';
+      case TokenArchetype.starfish:
+        return 'Reef Star';
     }
   }
 
@@ -32,13 +44,21 @@ enum TokenArchetype {
       case TokenArchetype.classic:
         return '3D glossy Ludo crown';
       case TokenArchetype.runner:
-        return 'Dual-dagger agile dash';
+        return 'Dual-dagger sprint & slash';
       case TokenArchetype.dragon:
-        return 'Winged flame leap';
+        return 'Winged flight & fire breath';
       case TokenArchetype.robot:
-        return 'Armored power stomp';
+        return 'Mech march & laser strike';
       case TokenArchetype.ufo:
-        return 'Anti-gravity saucer';
+        return 'Anti-gravity beam saucer';
+      case TokenArchetype.headless:
+        return 'Phantom gallop & pumpkin blast';
+      case TokenArchetype.reaper:
+        return 'Spectral glide & scythe cleave';
+      case TokenArchetype.brawler:
+        return 'Fierce dash & timber smash';
+      case TokenArchetype.starfish:
+        return 'Snorkel sprint & tidal splash';
     }
   }
 
@@ -54,6 +74,14 @@ enum TokenArchetype {
         return 'assets/tokens/robot.png';
       case TokenArchetype.ufo:
         return 'assets/tokens/ufo.png';
+      case TokenArchetype.headless:
+        return 'assets/tokens/headless.png';
+      case TokenArchetype.reaper:
+        return 'assets/tokens/reaper.png';
+      case TokenArchetype.brawler:
+        return 'assets/tokens/brawler.png';
+      case TokenArchetype.starfish:
+        return 'assets/tokens/starfish.png';
     }
   }
 }

@@ -65,6 +65,7 @@ class LudoBoard extends StatelessWidget {
                   double left,
                   double top,
                   double size,
+                  double hitSize,
                   bool isMovable,
                   int? captureAttackId,
                 })> laidOut = [];
@@ -117,6 +118,9 @@ class LudoBoard extends StatelessWidget {
               }
 
               final double size = isFigurine ? baseSize * 1.48 : baseSize;
+              final double hitSize = isMovable
+                  ? (size > cellSize * 1.35 ? size : cellSize * 1.35).clamp(38.0, 76.0)
+                  : size;
               final double left = baseCenterX - size * 0.5;
               final double top = isFigurine
                   ? baseCenterY + baseSize * 0.34 - size
@@ -127,6 +131,7 @@ class LudoBoard extends StatelessWidget {
                 left: left,
                 top: top,
                 size: size,
+                hitSize: hitSize,
                 isMovable: isMovable,
                 captureAttackId: captureAttackId,
               ));
@@ -163,27 +168,42 @@ class LudoBoard extends StatelessWidget {
                 const BoardOverlays(),
                 ...laidOut.map((item) {
                   final LudoToken token = item.token;
+                  final double pad = (item.hitSize - item.size) * 0.5;
+                  final bool canTapNow = onTokenTap != null && item.isMovable;
+
                   return AnimatedPositioned(
                     key: ValueKey('token_${token.color.name}_${token.id}'),
-                    duration: const Duration(milliseconds: 95),
-                    curve: Curves.easeOutCubic,
-                    left: item.left,
-                    top: item.top,
-                    width: item.size,
-                    height: item.size,
+                    duration: const Duration(milliseconds: 110),
+                    curve: Curves.linear,
+                    left: item.left - pad,
+                    top: item.top - pad,
+                    width: item.hitSize,
+                    height: item.hitSize,
                     child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTap: onTokenTap == null
-                          ? null
-                          : () => onTokenTap!(token),
-                      child: TokenFigurine(
-                        archetype: token.archetype,
-                        color: token.color,
-                        size: item.size,
-                        stepIndex: token.stepIndex,
-                        isMovable: item.isMovable,
-                        isMoving: isMoving,
-                        captureAttackId: item.captureAttackId,
+                      behavior: canTapNow
+                          ? HitTestBehavior.opaque
+                          : HitTestBehavior.deferToChild,
+                      // Trigger immediately on touch/mouse down for zero-lag response
+                      onTapDown: canTapNow ? (_) => onTokenTap!(token) : null,
+                      child: MouseRegion(
+                        cursor: canTapNow
+                            ? SystemMouseCursors.click
+                            : SystemMouseCursors.basic,
+                        child: Center(
+                          child: SizedBox(
+                            width: item.size,
+                            height: item.size,
+                            child: TokenFigurine(
+                              archetype: token.archetype,
+                              color: token.color,
+                              size: item.size,
+                              stepIndex: token.stepIndex,
+                              isMovable: item.isMovable,
+                              isMoving: isMoving,
+                              captureAttackId: item.captureAttackId,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   );

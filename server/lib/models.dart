@@ -18,7 +18,11 @@ enum TokenArchetype {
   runner,
   dragon,
   robot,
-  ufo;
+  ufo,
+  headless,
+  reaper,
+  brawler,
+  starfish;
 
   static TokenArchetype? tryParse(String? raw) {
     if (raw == null) return null;

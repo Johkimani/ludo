@@ -62,19 +62,59 @@ void main() {
     expect(find.text('Mecha Bot'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('Alien UFO'),
+      find.text('No-Head Ned'),
       200,
       scrollable: find.byType(Scrollable).last,
     );
-    await tester.ensureVisible(find.text('Alien UFO'));
+    await tester.ensureVisible(find.text('No-Head Ned'));
     await tester.pumpAndSettle();
-    expect(find.text('Alien UFO'), findsOneWidget);
+    expect(find.text('No-Head Ned'), findsOneWidget);
 
-    await tester.tap(find.text('Alien UFO'));
+    await tester.scrollUntilVisible(
+      find.text('Reef Star'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.ensureVisible(find.text('Reef Star'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reef Star'), findsOneWidget);
+
+    await tester.tap(find.text('Reef Star'));
     await tester.pumpAndSettle();
 
-    expect(selected, TokenArchetype.ufo);
-    expect(find.text('Alien UFO'), findsOneWidget);
+    expect(selected, TokenArchetype.starfish);
+    expect(find.text('Reef Star'), findsOneWidget);
+  });
+
+  testWidgets('LudoBoard triggers onTokenTap immediately on pointer down', (
+    WidgetTester tester,
+  ) async {
+    LudoToken? tapped;
+    final token = LudoToken(
+      color: LudoColor.red,
+      id: 0,
+      archetype: TokenArchetype.runner,
+      stepIndex: 2,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 300,
+            height: 300,
+            child: LudoBoard(
+              tokens: [token],
+              movableTokens: {token},
+              onTokenTap: (t) => tapped = t,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(TokenFigurine));
+    expect(tapped, token);
   });
 
   testWidgets('TokenFigurine step locomotion and CaptureCombatFx animate cleanly', (

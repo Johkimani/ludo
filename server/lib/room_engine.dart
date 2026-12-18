@@ -723,8 +723,11 @@ class LudoRoom {
   }
 
   void _finishTurnAfterDiceExhausted() {
+    final bool rolledBonusSix = !settings.useDoubleDice && _dieOne == 6;
     final bool grantBonus =
-        _turnEarnedBonus || (_isDoublesRoll() && _consecutiveDoubles < 3);
+        _turnEarnedBonus ||
+        rolledBonusSix ||
+        (_isDoublesRoll() && _consecutiveDoubles < 3);
 
     _remainingDice = [];
     _selectedDieIndex = null;
