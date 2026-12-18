@@ -463,22 +463,23 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Dice Theme',
-                    style: TextStyle(fontSize: 11.5, color: Colors.white70),
-                  ),
-                  DiceStyleButton(
-                    color: _preferredColor,
-                    selected: _preferredDiceStyle,
-                    onSelected: (value) =>
-                        setState(() => _preferredDiceStyle = value),
-                  ),
-                ],
-              ),
+              if (!_isJoinMode) ...[
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Match Dice Theme',
+                      style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                    ),
+                    DiceStyleButton(
+                      selected: _preferredDiceStyle,
+                      onSelected: (value) =>
+                          setState(() => _preferredDiceStyle = value),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -745,6 +746,24 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                   selected: {ctrl.gameSpeed},
                   onSelectionChanged: (s) => ctrl.setGameSpeed(s.first),
                 ),
+                const Divider(height: 12, color: Colors.white12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Dice Theme (All Players)',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    DiceStyleButton(
+                      selected: ctrl.diceStyle,
+                      onSelected: ctrl.setDiceStyle,
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -752,6 +771,7 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
           _sectionLabel('Match Rules', Icons.rule_rounded),
           _sectionCard(
             child: Text(
+              'Dice: ${ctrl.diceStyle.displayName}  •  '
               'Double Dice: ${ctrl.useDoubleDice ? "On" : "Off"}  •  '
               'Capture Before Home: ${ctrl.requireCaptureBeforeHome ? "On" : "Off"}  •  '
               'Speed: ${ctrl.gameSpeed.name.toUpperCase()}',
@@ -933,23 +953,6 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                   selected: ctrl.avatarForColor(seat.color),
                   onSelected: (value) {
                     ctrl.setPlayerAvatar(seat.color, value);
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Dice Theme',
-                  style: TextStyle(fontSize: 11.5, color: Colors.white70),
-                ),
-                DiceStyleButton(
-                  color: seat.color,
-                  selected: ctrl.diceStyleForColor(seat.color),
-                  onSelected: (value) {
-                    ctrl.setPlayerDiceStyle(seat.color, value);
                   },
                 ),
               ],

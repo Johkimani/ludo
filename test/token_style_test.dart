@@ -191,7 +191,6 @@ void main() {
               return Column(
                 children: [
                   DiceStyleButton(
-                    color: LudoColor.blue,
                     selected: dice,
                     onSelected: (v) => setState(() => dice = v),
                   ),
@@ -210,7 +209,7 @@ void main() {
 
     await tester.tap(find.byType(DiceStyleButton));
     await tester.pumpAndSettle();
-    expect(find.text('BLUE DICE THEME'), findsOneWidget);
+    expect(find.text('MATCH DICE THEME'), findsOneWidget);
     await tester.tap(find.text('Bluefire Ice'));
     await tester.pumpAndSettle();
     expect(dice, DiceStyle.bluefire);
@@ -218,8 +217,10 @@ void main() {
     await tester.tap(find.byType(AvatarStyleButton));
     await tester.pumpAndSettle();
     expect(find.text('BLUE PLAYER AVATAR'), findsOneWidget);
-    await tester.tap(find.text('Shadow Rogue'));
+    expect(find.text('Dusk Duelist'), findsOneWidget);
+    expect(find.text('Storm Rider'), findsOneWidget);
+    await tester.tap(find.text('Storm Rider'));
     await tester.pumpAndSettle();
-    expect(avatar, PlayerAvatar.ninja);
+    expect(avatar, PlayerAvatar.stormRider);
   });
 }

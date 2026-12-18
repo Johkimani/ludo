@@ -298,12 +298,11 @@ class RoomManager {
         }
         break;
       case 'set_dice_style':
-        final color = LudoColor.tryParse(msg['color'] as String?);
         final diceStyle = DiceStyle.tryParse(msg['diceStyle'] as String?);
-        if (color == null || diceStyle == null) {
+        if (diceStyle == null) {
           error = 'Invalid dice style selection.';
         } else {
-          error = room.setDiceStyle(clientId, color, diceStyle);
+          error = room.setDiceStyle(clientId, diceStyle);
         }
         break;
       case 'update_settings':
@@ -315,6 +314,7 @@ class RoomManager {
           botDifficulty:
               BotDifficulty.tryParse(msg['botDifficulty'] as String?),
           gameSpeed: GameSpeed.tryParse(msg['gameSpeed'] as String?),
+          diceStyle: DiceStyle.tryParse(msg['diceStyle'] as String?),
           seatModes: msg['seatModes'] is Map<String, dynamic>
               ? msg['seatModes'] as Map<String, dynamic>
               : null,

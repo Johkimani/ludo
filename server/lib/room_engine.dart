@@ -113,7 +113,6 @@ class LudoRoom {
         seat.clientId = clientId;
         seat.connected = true;
         seat.avatar = avatar ?? PlayerAvatar.defaultForColor(color, isBot: false);
-        seat.diceStyle = diceStyle ?? DiceStyle.classic;
         if (archetype != null) {
           seat.archetype = archetype;
         }
@@ -123,9 +122,11 @@ class LudoRoom {
         seat.isActive = true;
         seat.clientId = null;
         seat.connected = false;
-        seat.avatar = PlayerAvatar.bot;
-        seat.diceStyle = DiceStyle.classic;
+        seat.avatar = PlayerAvatar.defaultForColor(seat.color, isBot: true);
       }
+    }
+    if (diceStyle != null) {
+      settings.diceStyle = diceStyle;
     }
     touch();
   }
@@ -239,8 +240,7 @@ class LudoRoom {
       current.isActive = true;
       current.connected = false;
       current.name = _defaultColorName(current.color);
-      current.avatar = PlayerAvatar.bot;
-      current.diceStyle = DiceStyle.classic;
+      current.avatar = PlayerAvatar.defaultForColor(current.color, isBot: true);
     }
 
     target.clientId = clientId;
@@ -294,8 +294,7 @@ class LudoRoom {
       seat.connected = false;
       seat.isBot = true;
       seat.name = _defaultColorName(seat.color);
-      seat.avatar = PlayerAvatar.bot;
-      seat.diceStyle = DiceStyle.classic;
+      seat.avatar = PlayerAvatar.defaultForColor(seat.color, isBot: true);
       if (phase == RoomPhase.playing &&
           currentPlayer.color == seat.color &&
           !_hasRolledThisTurn &&
@@ -351,16 +350,13 @@ class LudoRoom {
 
   String? setDiceStyle(
     String clientId,
-    LudoColor color,
     DiceStyle diceStyle,
   ) {
     touch();
-    final PlayerSeat seat = seatForColor(color);
-    final bool isHost = clientId == hostClientId;
-    if (seat.clientId != clientId && !(isHost && seat.isBot)) {
-      return 'You can only change your own dice style.';
+    if (clientId != hostClientId) {
+      return 'Only the host can change the match dice theme.';
     }
-    seat.diceStyle = diceStyle;
+    settings.diceStyle = diceStyle;
     onStateChanged(this);
     return null;
   }
@@ -372,6 +368,7 @@ class LudoRoom {
     bool? bonusRollOnHomeEntry,
     BotDifficulty? botDifficulty,
     GameSpeed? gameSpeed,
+    DiceStyle? diceStyle,
     Map<String, dynamic>? seatModes,
   }) {
     touch();
@@ -403,6 +400,9 @@ class LudoRoom {
     }
     if (gameSpeed != null) {
       settings.gameSpeed = gameSpeed;
+    }
+    if (diceStyle != null) {
+      settings.diceStyle = diceStyle;
     }
 
     if (seatModes != null && phase == RoomPhase.lobby) {

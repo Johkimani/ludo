@@ -56,19 +56,29 @@ class PlayerAvatarBadge extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(size * 0.24),
             child: spritePath != null
-                ? Transform.scale(
-                    scale: 1.32,
-                    alignment: const Alignment(0.0, -0.55),
-                    child: Image.asset(
-                      spritePath,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => _VectorAvatarPortrait(
-                        avatar: avatar,
-                        teamColor: teamColor,
-                        size: size,
-                      ),
-                    ),
-                  )
+                ? (avatar.isFullPortraitAsset
+                    ? Image.asset(
+                        spritePath,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => _VectorAvatarPortrait(
+                          avatar: avatar,
+                          teamColor: teamColor,
+                          size: size,
+                        ),
+                      )
+                    : Transform.scale(
+                        scale: 1.32,
+                        alignment: const Alignment(0.0, -0.55),
+                        child: Image.asset(
+                          spritePath,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => _VectorAvatarPortrait(
+                            avatar: avatar,
+                            teamColor: teamColor,
+                            size: size,
+                          ),
+                        ),
+                      ))
                 : _VectorAvatarPortrait(
                     avatar: avatar,
                     teamColor: teamColor,

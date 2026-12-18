@@ -401,33 +401,6 @@ class _GameScreenState extends State<GameScreen>
                                             ),
                                           ],
                                         ),
-                                        const SizedBox(height: 6),
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            const Text(
-                                              'Dice Theme',
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                color: Colors.white70,
-                                              ),
-                                            ),
-                                            DiceStyleButton(
-                                              color: player.color,
-                                              selected: _controller
-                                                  .diceStyleForColor(
-                                                      player.color),
-                                              onSelected: (value) {
-                                                _controller.setPlayerDiceStyle(
-                                                  player.color,
-                                                  value,
-                                                );
-                                                setDialogState(() {});
-                                              },
-                                            ),
-                                          ],
-                                        ),
                                       ],
                                     ),
                                   );
@@ -596,6 +569,29 @@ class _GameScreenState extends State<GameScreen>
                                               .setBonusRollOnHomeEntry(value);
                                           setDialogState(() {});
                                         },
+                                      ),
+                                      const Divider(
+                                          height: 10, color: Colors.white12),
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          const Text(
+                                            'Dice Theme (All Players)',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          DiceStyleButton(
+                                            selected: _controller.diceStyle,
+                                            onSelected: (value) {
+                                              _controller.setDiceStyle(value);
+                                              setDialogState(() {});
+                                            },
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),

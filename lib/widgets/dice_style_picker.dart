@@ -1,17 +1,13 @@
-import 'package:ludo_game/logic/board_coordinates.dart';
 import 'package:ludo_game/models/cosmetics.dart';
-import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/widgets/styled_dice_face.dart';
 import 'package:material_ui/material_ui.dart';
 
 class DiceStyleButton extends StatelessWidget {
-  final LudoColor color;
   final DiceStyle selected;
   final ValueChanged<DiceStyle> onSelected;
 
   const DiceStyleButton({
     super.key,
-    required this.color,
     required this.selected,
     required this.onSelected,
   });
@@ -23,7 +19,6 @@ class DiceStyleButton extends StatelessWidget {
       onTap: () async {
         final DiceStyle? picked = await showDiceStylePickerDialog(
           context: context,
-          color: color,
           current: selected,
         );
         if (picked != null) {
@@ -67,11 +62,8 @@ class DiceStyleButton extends StatelessWidget {
 
 Future<DiceStyle?> showDiceStylePickerDialog({
   required BuildContext context,
-  required LudoColor color,
   required DiceStyle current,
 }) {
-  final Color teamColor = BoardCoordinates.primaryColor(color);
-
   return showDialog<DiceStyle>(
     context: context,
     builder: (dialogContext) {
@@ -110,20 +102,16 @@ Future<DiceStyle?> showDiceStylePickerDialog({
                 padding: const EdgeInsets.fromLTRB(14, 12, 10, 8),
                 child: Row(
                   children: [
-                    Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: teamColor,
-                        border: Border.all(color: Colors.white, width: 1.5),
-                      ),
+                    const Icon(
+                      Icons.casino_rounded,
+                      size: 16,
+                      color: Color(0xFFFCD34D),
                     ),
                     const SizedBox(width: 8),
-                    Expanded(
+                    const Expanded(
                       child: Text(
-                        '${color.name.toUpperCase()} DICE THEME',
-                        style: const TextStyle(
+                        'MATCH DICE THEME',
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 0.8,

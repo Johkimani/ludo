@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ludo_game/logic/game_controller.dart';
+import 'package:ludo_game/models/cosmetics.dart';
 import 'package:ludo_game/models/token.dart';
 
 class _FixedRandom implements Random {
@@ -96,6 +97,21 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 320));
       expect(doubleCtrl.currentPlayer.color, LudoColor.green);
       doubleCtrl.dispose();
+    });
+
+    test('global diceStyle applies to all players and bots use screenshot avatars', () {
+      final ctrl = GameController();
+      addTearDown(ctrl.dispose);
+
+      expect(ctrl.avatarForColor(LudoColor.green), PlayerAvatar.duskDuelist);
+      expect(ctrl.avatarForColor(LudoColor.yellow), PlayerAvatar.stormRider);
+      expect(ctrl.avatarForColor(LudoColor.blue), PlayerAvatar.emberStriker);
+
+      ctrl.setDiceStyle(DiceStyle.moonlace);
+      expect(ctrl.diceStyle, DiceStyle.moonlace);
+      for (final p in ctrl.players) {
+        expect(p.diceStyle, DiceStyle.moonlace);
+      }
     });
   });
 }

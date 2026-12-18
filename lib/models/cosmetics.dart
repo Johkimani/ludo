@@ -37,7 +37,10 @@ enum DiceStyle {
     }
   }
 
-  static DiceStyle tryParse(String? raw, {DiceStyle fallback = DiceStyle.classic}) {
+  static DiceStyle tryParse(
+    String? raw, {
+    DiceStyle fallback = DiceStyle.classic,
+  }) {
     if (raw == null) return fallback;
     for (final value in DiceStyle.values) {
       if (value.name == raw) return value;
@@ -47,6 +50,9 @@ enum DiceStyle {
 }
 
 enum PlayerAvatar {
+  duskDuelist,
+  stormRider,
+  emberStriker,
   knight,
   ninja,
   cyber,
@@ -58,6 +64,12 @@ enum PlayerAvatar {
 
   String get displayName {
     switch (this) {
+      case PlayerAvatar.duskDuelist:
+        return 'Dusk Duelist';
+      case PlayerAvatar.stormRider:
+        return 'Storm Rider';
+      case PlayerAvatar.emberStriker:
+        return 'Ember Striker';
       case PlayerAvatar.knight:
         return 'Royal Knight';
       case PlayerAvatar.ninja:
@@ -77,8 +89,25 @@ enum PlayerAvatar {
     }
   }
 
+  bool get isFullPortraitAsset {
+    switch (this) {
+      case PlayerAvatar.duskDuelist:
+      case PlayerAvatar.stormRider:
+      case PlayerAvatar.emberStriker:
+        return true;
+      default:
+        return false;
+    }
+  }
+
   String? get spriteAssetPath {
     switch (this) {
+      case PlayerAvatar.duskDuelist:
+        return 'assets/avatars/dusk_duelist.png';
+      case PlayerAvatar.stormRider:
+        return 'assets/avatars/storm_rider.png';
+      case PlayerAvatar.emberStriker:
+        return 'assets/avatars/ember_striker.png';
       case PlayerAvatar.knight:
       case PlayerAvatar.bot:
         return null;
@@ -98,7 +127,18 @@ enum PlayerAvatar {
   }
 
   static PlayerAvatar defaultForColor(LudoColor color, {bool isBot = false}) {
-    if (isBot) return PlayerAvatar.bot;
+    if (isBot) {
+      switch (color) {
+        case LudoColor.red:
+          return PlayerAvatar.duskDuelist;
+        case LudoColor.green:
+          return PlayerAvatar.duskDuelist;
+        case LudoColor.yellow:
+          return PlayerAvatar.stormRider;
+        case LudoColor.blue:
+          return PlayerAvatar.emberStriker;
+      }
+    }
     switch (color) {
       case LudoColor.red:
         return PlayerAvatar.knight;

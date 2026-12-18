@@ -51,6 +51,7 @@ class GameController extends ChangeNotifier {
   bool _bonusRollOnHomeEntry = false;
   BotDifficulty _botDifficulty = BotDifficulty.medium;
   GameSpeed _gameSpeed = GameSpeed.normal;
+  DiceStyle _diceStyle = DiceStyle.classic;
   Player? _winner;
   CaptureBurstEvent? _activeCaptureBurst;
 
@@ -404,6 +405,10 @@ class GameController extends ChangeNotifier {
       _botDifficulty =
           _parseBotDifficulty(rawSettings['botDifficulty'] as String?);
       _gameSpeed = _parseGameSpeed(rawSettings['gameSpeed'] as String?);
+      _diceStyle = DiceStyle.tryParse(rawSettings['diceStyle'] as String?);
+      for (final seat in players) {
+        seat.diceStyle = _diceStyle;
+      }
     }
 
     final LudoColor? winnerColor =
@@ -478,6 +483,7 @@ class GameController extends ChangeNotifier {
   bool get bonusRollOnHomeEntry => _bonusRollOnHomeEntry;
   BotDifficulty get botDifficulty => _botDifficulty;
   GameSpeed get gameSpeed => _gameSpeed;
+  DiceStyle get diceStyle => _diceStyle;
   Player? get winner => _winner;
   bool get isGameOver => _winner != null;
   CaptureBurstEvent? get activeCaptureBurst => _activeCaptureBurst;
@@ -584,24 +590,18 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
-  DiceStyle diceStyleForColor(LudoColor color) {
-    return players.firstWhere((p) => p.color == color).diceStyle;
-  }
-
-  void setPlayerDiceStyle(LudoColor color, DiceStyle diceStyle) {
+  void setDiceStyle(DiceStyle style) {
     if (_isOnline) {
+      if (!isOnlineHost) return;
       _multiplayerClient?.send({
         'type': 'set_dice_style',
-        'color': color.name,
-        'diceStyle': diceStyle.name,
+        'diceStyle': style.name,
       });
       return;
     }
+    _diceStyle = style;
     for (final player in players) {
-      if (player.color == color) {
-        player.diceStyle = diceStyle;
-        break;
-      }
+      player.diceStyle = style;
     }
     notifyListeners();
   }
@@ -1297,6 +1297,7 @@ class GameController extends ChangeNotifier {
     for (final player in players) {
       if (player.color == color) {
         player.isBot = isBot;
+        player.avatar = PlayerAvatar.defaultForColor(color, isBot: isBot);
         break;
       }
     }

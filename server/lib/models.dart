@@ -50,6 +50,9 @@ enum DiceStyle {
 }
 
 enum PlayerAvatar {
+  duskDuelist,
+  stormRider,
+  emberStriker,
   knight,
   ninja,
   cyber,
@@ -68,7 +71,18 @@ enum PlayerAvatar {
   }
 
   static PlayerAvatar defaultForColor(LudoColor color, {bool isBot = false}) {
-    if (isBot) return PlayerAvatar.bot;
+    if (isBot) {
+      switch (color) {
+        case LudoColor.red:
+          return PlayerAvatar.duskDuelist;
+        case LudoColor.green:
+          return PlayerAvatar.duskDuelist;
+        case LudoColor.yellow:
+          return PlayerAvatar.stormRider;
+        case LudoColor.blue:
+          return PlayerAvatar.emberStriker;
+      }
+    }
     switch (color) {
       case LudoColor.red:
         return PlayerAvatar.knight;
@@ -221,6 +235,7 @@ class RoomSettings {
   bool bonusRollOnHomeEntry;
   BotDifficulty botDifficulty;
   GameSpeed gameSpeed;
+  DiceStyle diceStyle;
 
   RoomSettings({
     this.useDoubleDice = false,
@@ -228,6 +243,7 @@ class RoomSettings {
     this.bonusRollOnHomeEntry = false,
     this.botDifficulty = BotDifficulty.medium,
     this.gameSpeed = GameSpeed.normal,
+    this.diceStyle = DiceStyle.classic,
   });
 
   Map<String, dynamic> toJson() => {
@@ -236,5 +252,6 @@ class RoomSettings {
         'bonusRollOnHomeEntry': bonusRollOnHomeEntry,
         'botDifficulty': botDifficulty.name,
         'gameSpeed': gameSpeed.name,
+        'diceStyle': diceStyle.name,
       };
 }
