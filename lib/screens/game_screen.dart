@@ -592,12 +592,14 @@ class _GameScreenState extends State<GameScreen>
                                         mainAxisAlignment:
                                             MainAxisAlignment.spaceBetween,
                                         children: [
-                                          const Text(
-                                            'Dice Theme (All Players)',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 13,
+                                          const Expanded(
+                                            child: Text(
+                                              'Dice & Board Theme (All Players)',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 13,
+                                              ),
                                             ),
                                           ),
                                           DiceStyleButton(
@@ -616,11 +618,10 @@ class _GameScreenState extends State<GameScreen>
                                       const Align(
                                         alignment: Alignment.centerLeft,
                                         child: Text(
-                                          'Board Theme',
+                                          'Board style',
                                           style: TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13,
+                                            color: Colors.white70,
+                                            fontSize: 11,
                                           ),
                                         ),
                                       ),
