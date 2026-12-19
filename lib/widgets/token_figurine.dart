@@ -98,6 +98,9 @@ class _TokenFigurineState extends State<TokenFigurine>
   double _fromPerspectivePitch = 0.0;
   double _targetPerspectivePitch = 0.0;
   double _currentPerspectivePitch = 0.0;
+  double _fromPerspectiveYaw = 0.0;
+  double _targetPerspectiveYaw = 0.0;
+  double _currentPerspectiveYaw = 0.0;
   double _fromDepthScale = 1.0;
   double _targetDepthScale = 1.0;
   double _currentDepthScale = 1.0;
@@ -166,9 +169,9 @@ class _TokenFigurineState extends State<TokenFigurine>
   double _headingPitchFor(_TrackHeading h) {
     switch (h) {
       case _TrackHeading.up:
-        return 0.48;
+        return 0.58;
       case _TrackHeading.down:
-        return -0.38;
+        return -0.52;
       case _TrackHeading.right:
       case _TrackHeading.left:
         return 0.0;
@@ -178,12 +181,25 @@ class _TokenFigurineState extends State<TokenFigurine>
   double _headingDepthScaleFor(_TrackHeading h) {
     switch (h) {
       case _TrackHeading.up:
-        return 0.92;
+        return 0.90;
       case _TrackHeading.down:
-        return 1.06;
+        return 1.08;
       case _TrackHeading.right:
       case _TrackHeading.left:
         return 1.0;
+    }
+  }
+
+  double _headingYawFor(_TrackHeading h) {
+    final double yawAmount = _frontFacingYawAmount;
+    switch (h) {
+      case _TrackHeading.right:
+        return yawAmount;
+      case _TrackHeading.left:
+        return -yawAmount;
+      case _TrackHeading.up:
+      case _TrackHeading.down:
+        return 0.0;
     }
   }
 
@@ -283,6 +299,8 @@ class _TokenFigurineState extends State<TokenFigurine>
       widget.archetype == TokenArchetype.robot ||
       widget.archetype == TokenArchetype.reaper;
 
+  double get _frontFacingYawAmount => _usesFrontFacingHeading ? 0.56 : 0.0;
+
   double get _frontFacingLeanAmount {
     switch (widget.archetype) {
       case TokenArchetype.robot:
@@ -339,6 +357,8 @@ class _TokenFigurineState extends State<TokenFigurine>
       _targetFlip = _headingFlipFor(nextHeading);
       _fromPerspectivePitch = _currentPerspectivePitch;
       _targetPerspectivePitch = _headingPitchFor(nextHeading);
+      _fromPerspectiveYaw = _currentPerspectiveYaw;
+      _targetPerspectiveYaw = _headingYawFor(nextHeading);
       _fromDepthScale = _currentDepthScale;
       _targetDepthScale = _headingDepthScaleFor(nextHeading);
       if (animate) {
@@ -347,6 +367,7 @@ class _TokenFigurineState extends State<TokenFigurine>
         _currentTheta = _targetTheta;
         _currentFlip = _targetFlip;
         _currentPerspectivePitch = _targetPerspectivePitch;
+        _currentPerspectiveYaw = _targetPerspectiveYaw;
         _currentDepthScale = _targetDepthScale;
         _turnController.value = 1.0;
       }
@@ -1156,6 +1177,9 @@ class _TokenFigurineState extends State<TokenFigurine>
         _currentPerspectivePitch =
             _fromPerspectivePitch +
             (_targetPerspectivePitch - _fromPerspectivePitch) * turnT;
+        _currentPerspectiveYaw =
+            _fromPerspectiveYaw +
+            (_targetPerspectiveYaw - _fromPerspectiveYaw) * turnT;
         _currentDepthScale =
             _fromDepthScale + (_targetDepthScale - _fromDepthScale) * turnT;
         // Ease of the current corner, used to bank into the turn.
@@ -1224,16 +1248,15 @@ class _TokenFigurineState extends State<TokenFigurine>
           // Keep the front-facing robot and reaper upright. A mirrored pose
           // distinguishes left from right; a restrained perspective pitch
           // distinguishes up from down without making either look toppled.
-          final double directionLean = dirX * _frontFacingLeanAmount + turnBank;
+          final double directionLean =
+              (_currentPerspectiveYaw / _frontFacingYawAmount) *
+                  _frontFacingLeanAmount +
+              turnBank;
           bodyTransform
             ..rotateX(_currentPerspectivePitch)
+            ..rotateY(_currentPerspectiveYaw)
             ..rotateZ(directionLean)
-            ..scaleByDouble(
-              (1.0 - 2.0 * _currentFlip) * _currentDepthScale,
-              _currentDepthScale,
-              1.0,
-              1.0,
-            );
+            ..scaleByDouble(_currentDepthScale, _currentDepthScale, 1.0, 1.0);
         } else {
           // Saucer / reef star: keep the old pseudo-3D hover (mirror for the
           // leftward run, perspective pitch for the vertical headings).
