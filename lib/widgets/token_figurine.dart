@@ -149,19 +149,6 @@ class _TokenFigurineState extends State<TokenFigurine>
 
   /// Angle the sprite is rotated to look like it travels along the track.
   double _headingThetaFor(_TrackHeading h) {
-    if (widget.archetype == TokenArchetype.brawler) {
-      if (widget.stepIndex < 0 || widget.stepIndex >= 56) return 0.0;
-      switch (h) {
-        case _TrackHeading.right:
-          return math.pi / 2;
-        case _TrackHeading.down:
-          return math.pi;
-        case _TrackHeading.left:
-          return math.pi * 1.5;
-        case _TrackHeading.up:
-          return math.pi * 2;
-      }
-    }
     switch (h) {
       case _TrackHeading.right:
       case _TrackHeading.left:
@@ -174,7 +161,6 @@ class _TokenFigurineState extends State<TokenFigurine>
 
   /// 1 = pivoted horizontally: for leftward travel, or up on side-view art.
   double _headingFlipFor(_TrackHeading h) {
-    if (widget.archetype == TokenArchetype.brawler) return 0.0;
     if (h == _TrackHeading.left) return 1.0;
     if (h == _TrackHeading.up && _followsTrackHeading) return 1.0;
     return 0.0;
@@ -290,16 +276,16 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 
   /// Styles with side-view artwork that can rotate directly along the track.
-  /// Front-facing robot, reaper and brawler use a subtler upright heading treatment.
+  /// Front-facing robot, reaper and brawler use eased perspective heading cues.
   bool get _followsTrackHeading {
     switch (widget.archetype) {
       case TokenArchetype.runner:
-      case TokenArchetype.brawler:
       case TokenArchetype.headless:
       case TokenArchetype.dragon:
         return true;
       case TokenArchetype.robot:
       case TokenArchetype.reaper:
+      case TokenArchetype.brawler:
       case TokenArchetype.classic:
       case TokenArchetype.ufo:
       case TokenArchetype.starfish:
@@ -311,12 +297,10 @@ class _TokenFigurineState extends State<TokenFigurine>
   /// horizontal travel, depth pitch for vertical travel, and a light lean.
   bool get _usesFrontFacingHeading =>
       widget.archetype == TokenArchetype.robot ||
-      widget.archetype == TokenArchetype.reaper;
+      widget.archetype == TokenArchetype.reaper ||
+      widget.archetype == TokenArchetype.brawler;
 
-  double get _frontFacingYawAmount => switch (widget.archetype) {
-    TokenArchetype.robot || TokenArchetype.reaper => 0.56,
-    _ => 0.0,
-  };
+  double get _frontFacingYawAmount => _usesFrontFacingHeading ? 0.56 : 0.0;
 
   double get _frontFacingLeanAmount {
     switch (widget.archetype) {
@@ -324,8 +308,9 @@ class _TokenFigurineState extends State<TokenFigurine>
         return 0.20;
       case TokenArchetype.reaper:
         return 0.16;
-      case TokenArchetype.runner:
       case TokenArchetype.brawler:
+        return 0.20;
+      case TokenArchetype.runner:
       case TokenArchetype.headless:
       case TokenArchetype.dragon:
       case TokenArchetype.classic:
@@ -370,14 +355,6 @@ class _TokenFigurineState extends State<TokenFigurine>
       _heading = nextHeading;
       _fromTheta = _currentTheta;
       _targetTheta = _headingThetaFor(nextHeading);
-      if (widget.archetype == TokenArchetype.brawler && animate) {
-        while (_targetTheta - _currentTheta > math.pi) {
-          _targetTheta -= math.pi * 2;
-        }
-        while (_targetTheta - _currentTheta < -math.pi) {
-          _targetTheta += math.pi * 2;
-        }
-      }
       _fromFlip = _currentFlip;
       _targetFlip = _headingFlipFor(nextHeading);
       _fromPerspectivePitch = _currentPerspectivePitch;
@@ -911,9 +888,9 @@ class _TokenFigurineState extends State<TokenFigurine>
           pulseT: pulseT,
           teamColor: teamColor,
           strideLiftFactor: 0.115,
-          strideSwing: 0.56,
-          bobAmp: 0.05,
-          armSwingRad: 0.44,
+          strideSwing: 0.46,
+          bobAmp: 0.04,
+          armSwingRad: 0.68,
           armTwistFactor: 0.09,
           attackLean: 0.30,
         );
