@@ -276,16 +276,16 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 
   /// Styles with side-view artwork that can rotate directly along the track.
-  /// Front-facing robot and reaper use a subtler upright heading treatment.
+  /// Front-facing robot, reaper and brawler use a subtler upright heading treatment.
   bool get _followsTrackHeading {
     switch (widget.archetype) {
       case TokenArchetype.runner:
-      case TokenArchetype.brawler:
       case TokenArchetype.headless:
       case TokenArchetype.dragon:
         return true;
       case TokenArchetype.robot:
       case TokenArchetype.reaper:
+      case TokenArchetype.brawler:
       case TokenArchetype.classic:
       case TokenArchetype.ufo:
       case TokenArchetype.starfish:
@@ -297,7 +297,8 @@ class _TokenFigurineState extends State<TokenFigurine>
   /// horizontal travel, depth pitch for vertical travel, and a light lean.
   bool get _usesFrontFacingHeading =>
       widget.archetype == TokenArchetype.robot ||
-      widget.archetype == TokenArchetype.reaper;
+      widget.archetype == TokenArchetype.reaper ||
+      widget.archetype == TokenArchetype.brawler;
 
   double get _frontFacingYawAmount => _usesFrontFacingHeading ? 0.56 : 0.0;
 
