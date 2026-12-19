@@ -86,16 +86,21 @@ class _TokenFigurineState extends State<TokenFigurine>
   /// Drives the "lean into the turn" banking while the corner is animated.
   int _turnSign = 0;
 
-  /// Track orientation: the figurine rotates so its chest points the way it
-  /// travels. Vertical headings lie the side-view sprite along the track
-  /// (theta = 90deg); heading left needs a pivot (rotateY) instead of a
-  /// 180deg spin so the head never ends up pointing at the floor.
+  /// Track orientation for side-view art: rotate the figurine along the path
+  /// and mirror leftward travel so the head never points at the floor.
+  /// Front-facing art uses the eased pitch/depth values below instead.
   double _fromTheta = 0.0;
   double _targetTheta = 0.0;
   double _currentTheta = 0.0;
   double _fromFlip = 0.0;
   double _targetFlip = 0.0;
   double _currentFlip = 0.0;
+  double _fromPerspectivePitch = 0.0;
+  double _targetPerspectivePitch = 0.0;
+  double _currentPerspectivePitch = 0.0;
+  double _fromDepthScale = 1.0;
+  double _targetDepthScale = 1.0;
+  double _currentDepthScale = 1.0;
 
   @override
   void initState() {
@@ -154,6 +159,30 @@ class _TokenFigurineState extends State<TokenFigurine>
   /// 0 = sprite as drawn (facing right), 1 = pivoted to face left.
   double _headingFlipFor(_TrackHeading h) =>
       h == _TrackHeading.left ? 1.0 : 0.0;
+
+  double _headingPitchFor(_TrackHeading h) {
+    switch (h) {
+      case _TrackHeading.up:
+        return 0.48;
+      case _TrackHeading.down:
+        return -0.38;
+      case _TrackHeading.right:
+      case _TrackHeading.left:
+        return 0.0;
+    }
+  }
+
+  double _headingDepthScaleFor(_TrackHeading h) {
+    switch (h) {
+      case _TrackHeading.up:
+        return 0.92;
+      case _TrackHeading.down:
+        return 1.06;
+      case _TrackHeading.right:
+      case _TrackHeading.left:
+        return 1.0;
+    }
+  }
 
   /// Sign of the corner currently being rounded (+1 clockwise, -1 else).
   int _turnSignBetween(_TrackHeading from, _TrackHeading to) {
@@ -227,22 +256,44 @@ class _TokenFigurineState extends State<TokenFigurine>
     }
   }
 
-  /// Styles that turn to face the direction of the track (side-view
-  /// characters). The saucer and the front-facing reef star keep the
-  /// pseudo-3D hover instead of rotating in-plane.
+  /// Styles with side-view artwork that can rotate directly along the track.
+  /// Front-facing robot and reaper use a subtler upright heading treatment.
   bool get _followsTrackHeading {
     switch (widget.archetype) {
       case TokenArchetype.runner:
-      case TokenArchetype.robot:
       case TokenArchetype.brawler:
       case TokenArchetype.headless:
-      case TokenArchetype.reaper:
       case TokenArchetype.dragon:
         return true;
+      case TokenArchetype.robot:
+      case TokenArchetype.reaper:
       case TokenArchetype.classic:
       case TokenArchetype.ufo:
       case TokenArchetype.starfish:
         return false;
+    }
+  }
+
+  /// Front-facing art stays upright and signals direction with mirrored
+  /// horizontal travel, depth pitch for vertical travel, and a light lean.
+  bool get _usesFrontFacingHeading =>
+      widget.archetype == TokenArchetype.robot ||
+      widget.archetype == TokenArchetype.reaper;
+
+  double get _frontFacingLeanAmount {
+    switch (widget.archetype) {
+      case TokenArchetype.robot:
+        return 0.20;
+      case TokenArchetype.reaper:
+        return 0.16;
+      case TokenArchetype.runner:
+      case TokenArchetype.brawler:
+      case TokenArchetype.headless:
+      case TokenArchetype.dragon:
+      case TokenArchetype.classic:
+      case TokenArchetype.ufo:
+      case TokenArchetype.starfish:
+        return 0.0;
     }
   }
 
@@ -283,11 +334,17 @@ class _TokenFigurineState extends State<TokenFigurine>
       _targetTheta = _headingThetaFor(nextHeading);
       _fromFlip = _currentFlip;
       _targetFlip = _headingFlipFor(nextHeading);
+      _fromPerspectivePitch = _currentPerspectivePitch;
+      _targetPerspectivePitch = _headingPitchFor(nextHeading);
+      _fromDepthScale = _currentDepthScale;
+      _targetDepthScale = _headingDepthScaleFor(nextHeading);
       if (animate) {
         _turnController.forward(from: 0.0);
       } else {
         _currentTheta = _targetTheta;
         _currentFlip = _targetFlip;
+        _currentPerspectivePitch = _targetPerspectivePitch;
+        _currentDepthScale = _targetDepthScale;
         _turnController.value = 1.0;
       }
     }
@@ -601,8 +658,14 @@ class _TokenFigurineState extends State<TokenFigurine>
       // left arm is forward exactly when the right leg is.
       armLAngle = armSwingRad * swing;
       armRAngle = -armSwingRad * swing;
-      armLOffset = Offset(0, -widget.size * 0.05 * math.max(0.0, -swing));
-      armROffset = Offset(0, -widget.size * 0.05 * math.max(0.0, swing));
+      armLOffset = Offset(
+        0,
+        -widget.size * (isMech ? 0.08 : 0.05) * math.max(0.0, -swing),
+      );
+      armROffset = Offset(
+        0,
+        -widget.size * (isMech ? 0.08 : 0.05) * math.max(0.0, swing),
+      );
 
       // Two body rises per stride: the chest floats over the gathered legs
       // and drops as a foot plants.
@@ -777,7 +840,7 @@ class _TokenFigurineState extends State<TokenFigurine>
           strideLiftFactor: 0.115,
           strideSwing: 0.46,
           bobAmp: 0.04,
-          armSwingRad: 0.42,
+          armSwingRad: 0.68,
           armTwistFactor: 0.09,
           attackLean: -0.12,
           isMech: true,
@@ -1087,6 +1150,11 @@ class _TokenFigurineState extends State<TokenFigurine>
         );
         _currentTheta = _fromTheta + (_targetTheta - _fromTheta) * turnT;
         _currentFlip = _fromFlip + (_targetFlip - _fromFlip) * turnT;
+        _currentPerspectivePitch =
+            _fromPerspectivePitch +
+            (_targetPerspectivePitch - _fromPerspectivePitch) * turnT;
+        _currentDepthScale =
+            _fromDepthScale + (_targetDepthScale - _fromDepthScale) * turnT;
         // Ease of the current corner, used to bank into the turn.
         final double turnArc = math.sin(math.pi * turnT);
 
@@ -1149,14 +1217,26 @@ class _TokenFigurineState extends State<TokenFigurine>
           bodyTransform
             ..rotateZ(_currentTheta + runLean + turnBank)
             ..rotateY(math.pi * _currentFlip);
+        } else if (_usesFrontFacingHeading) {
+          // Keep the front-facing robot and reaper upright. A mirrored pose
+          // distinguishes left from right; a restrained perspective pitch
+          // distinguishes up from down without making either look toppled.
+          final double directionLean = dirX * _frontFacingLeanAmount + turnBank;
+          bodyTransform
+            ..rotateX(_currentPerspectivePitch)
+            ..rotateZ(directionLean)
+            ..scaleByDouble(
+              (1.0 - 2.0 * _currentFlip) * _currentDepthScale,
+              _currentDepthScale,
+              1.0,
+              1.0,
+            );
         } else {
           // Saucer / reef star: keep the old pseudo-3D hover (mirror for the
           // leftward run, perspective pitch for the vertical headings).
-          final double legacyLeanScale =
-              widget.archetype == TokenArchetype.robot ? 0.20 : 0.14;
           final double legacyBank = _turnSign * 0.30 * turnArc;
           final double sprintLeanZ = _isStepping
-              ? (dirX * legacyLeanScale + legacyBank)
+              ? (dirX * 0.14 + legacyBank)
               : legacyBank * 0.60;
           final double perspectivePitchX = _heading == _TrackHeading.up
               ? 0.34
