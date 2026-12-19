@@ -156,9 +156,12 @@ class _TokenFigurineState extends State<TokenFigurine>
     }
   }
 
-  /// 0 = sprite as drawn (facing right), 1 = pivoted to face left.
-  double _headingFlipFor(_TrackHeading h) =>
-      h == _TrackHeading.left ? 1.0 : 0.0;
+  /// 1 = pivoted horizontally: for leftward travel, or up on side-view art.
+  double _headingFlipFor(_TrackHeading h) {
+    if (h == _TrackHeading.left) return 1.0;
+    if (h == _TrackHeading.up && _followsTrackHeading) return 1.0;
+    return 0.0;
+  }
 
   double _headingPitchFor(_TrackHeading h) {
     switch (h) {
