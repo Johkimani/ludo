@@ -34,6 +34,26 @@ class LudoBoard extends StatelessWidget {
     (0.14, 0.14),
   ];
 
+  Widget _buildGridBackground() {
+    return Stack(
+      children: [
+        GridView.builder(
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: gridSize * gridSize,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: gridSize,
+          ),
+          itemBuilder: (context, index) {
+            final int row = index ~/ gridSize;
+            final int col = index % gridSize;
+            return BoardCell(row: row, col: col, boardTheme: boardTheme);
+          },
+        ),
+        BoardOverlays(boardTheme: boardTheme),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final Map<(int, int), List<LudoToken>> cellGroups = {};
@@ -185,23 +205,17 @@ class LudoBoard extends StatelessWidget {
             return Stack(
               clipBehavior: Clip.none,
               children: [
-                GridView.builder(
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: gridSize * gridSize,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: gridSize,
+                if (boardTheme.artAssetPath == null)
+                  _buildGridBackground()
+                else
+                  Positioned.fill(
+                    child: Image.asset(
+                      boardTheme.artAssetPath!,
+                      fit: BoxFit.fill,
+                      filterQuality: FilterQuality.high,
+                      errorBuilder: (_, _, _) => _buildGridBackground(),
+                    ),
                   ),
-                  itemBuilder: (context, index) {
-                    final int row = index ~/ gridSize;
-                    final int col = index % gridSize;
-                    return BoardCell(
-                      row: row,
-                      col: col,
-                      boardTheme: boardTheme,
-                    );
-                  },
-                ),
-                BoardOverlays(boardTheme: boardTheme),
                 ...laidOut.map((item) {
                   final LudoToken token = item.token;
                   final double pad = (item.hitSize - item.size) * 0.5;
