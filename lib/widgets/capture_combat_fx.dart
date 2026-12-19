@@ -34,10 +34,12 @@ class _CaptureCombatFxState extends State<CaptureCombatFx>
   @override
   Widget build(BuildContext context) {
     final double fxSize = widget.cellSize * 2.8;
-    final double left = widget.burst.col * widget.cellSize +
+    final double left =
+        widget.burst.col * widget.cellSize +
         widget.cellSize * 0.5 -
         fxSize * 0.5;
-    final double top = widget.burst.row * widget.cellSize +
+    final double top =
+        widget.burst.row * widget.cellSize +
         widget.cellSize * 0.5 -
         fxSize * 0.5;
 
@@ -103,7 +105,7 @@ class _CaptureCombatPainter extends CustomPainter {
       case TokenArchetype.starfish:
         _paintStarfishWhirlpool(canvas, center, r, t, fade);
       case TokenArchetype.classic:
-        _paintRoyalCrownSlam(canvas, center, r, t, fade);
+        _paintRoyalStarSlam(canvas, center, r, t, fade);
     }
   }
 
@@ -116,7 +118,8 @@ class _CaptureCombatPainter extends CustomPainter {
     double fade,
   ) {
     final Offset mouthOrigin = center + Offset(-r * 0.55, -r * 0.65);
-    final double coneLen = r * (0.4 + 1.05 * math.sin(math.min(t * 1.4, 1.0) * math.pi * 0.5));
+    final double coneLen =
+        r * (0.4 + 1.05 * math.sin(math.min(t * 1.4, 1.0) * math.pi * 0.5));
     final Path cone = Path()
       ..moveTo(mouthOrigin.dx, mouthOrigin.dy)
       ..lineTo(center.dx + coneLen * 0.65, center.dy - r * 0.08)
@@ -148,7 +151,8 @@ class _CaptureCombatPainter extends CustomPainter {
       final double a = (i * math.pi / 3) + math.sin(t * 18 + i) * 0.22;
       final double dist = r * (0.18 + 0.52 * t);
       final Offset tip =
-          center + Offset(math.cos(a) * dist, math.sin(a) * dist - r * 0.28 * t);
+          center +
+          Offset(math.cos(a) * dist, math.sin(a) * dist - r * 0.28 * t);
       canvas.drawCircle(
         tip,
         r * 0.11 * (1.0 - t * 0.4),
@@ -268,10 +272,14 @@ class _CaptureCombatPainter extends CustomPainter {
         final double a = i * (math.pi / 3) + t * 7.0;
         final Path bolt = Path()
           ..moveTo(center.dx, center.dy)
-          ..lineTo(center.dx + math.cos(a + 0.3) * r * 0.42,
-              center.dy + math.sin(a + 0.3) * r * 0.42)
-          ..lineTo(center.dx + math.cos(a) * r * 0.82,
-              center.dy + math.sin(a) * r * 0.82);
+          ..lineTo(
+            center.dx + math.cos(a + 0.3) * r * 0.42,
+            center.dy + math.sin(a + 0.3) * r * 0.42,
+          )
+          ..lineTo(
+            center.dx + math.cos(a) * r * 0.82,
+            center.dy + math.sin(a) * r * 0.82,
+          );
         canvas.drawPath(bolt, emp);
       }
     }
@@ -300,14 +308,17 @@ class _CaptureCombatPainter extends CustomPainter {
     canvas.drawPath(
       beam,
       Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            const Color(0xFF22D3EE).withValues(alpha: 0.78 * fade),
-            const Color(0xFF34D399).withValues(alpha: 0.25 * fade),
-          ],
-        ).createShader(Rect.fromLTRB(center.dx - botW, topY, center.dx + botW, botY)),
+        ..shader =
+            LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                const Color(0xFF22D3EE).withValues(alpha: 0.78 * fade),
+                const Color(0xFF34D399).withValues(alpha: 0.25 * fade),
+              ],
+            ).createShader(
+              Rect.fromLTRB(center.dx - botW, topY, center.dx + botW, botY),
+            ),
     );
 
     // Rising tractor rings + tiny abducted silhouette orb floating up
@@ -316,9 +327,15 @@ class _CaptureCombatPainter extends CustomPainter {
       final double y = botY - cycle * (botY - topY);
       final double w = botW - cycle * (botW - topW);
       canvas.drawOval(
-        Rect.fromCenter(center: Offset(center.dx, y), width: w * 1.65, height: w * 0.40),
+        Rect.fromCenter(
+          center: Offset(center.dx, y),
+          width: w * 1.65,
+          height: w * 0.40,
+        ),
         Paint()
-          ..color = const Color(0xFFA7F3D0).withValues(alpha: (1.0 - cycle) * fade)
+          ..color = const Color(
+            0xFFA7F3D0,
+          ).withValues(alpha: (1.0 - cycle) * fade)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.2,
       );
@@ -382,17 +399,39 @@ class _CaptureCombatPainter extends CustomPainter {
       for (int i = 0; i < 4; i++) {
         final double a = i * (math.pi / 2) + expT * 2.2;
         final double d = r * (0.22 + 0.72 * expT);
-        final Offset batPos = center + Offset(math.cos(a) * d, math.sin(a) * d - r * 0.15 * expT);
+        final Offset batPos =
+            center + Offset(math.cos(a) * d, math.sin(a) * d - r * 0.15 * expT);
         final Path bat = Path()
           ..moveTo(batPos.dx, batPos.dy)
-          ..quadraticBezierTo(batPos.dx - 7, batPos.dy - 7, batPos.dx - 11, batPos.dy + 1)
-          ..quadraticBezierTo(batPos.dx - 4, batPos.dy + 3, batPos.dx, batPos.dy + 4)
-          ..quadraticBezierTo(batPos.dx + 4, batPos.dy + 3, batPos.dx + 11, batPos.dy + 1)
-          ..quadraticBezierTo(batPos.dx + 7, batPos.dy - 7, batPos.dx, batPos.dy)
+          ..quadraticBezierTo(
+            batPos.dx - 7,
+            batPos.dy - 7,
+            batPos.dx - 11,
+            batPos.dy + 1,
+          )
+          ..quadraticBezierTo(
+            batPos.dx - 4,
+            batPos.dy + 3,
+            batPos.dx,
+            batPos.dy + 4,
+          )
+          ..quadraticBezierTo(
+            batPos.dx + 4,
+            batPos.dy + 3,
+            batPos.dx + 11,
+            batPos.dy + 1,
+          )
+          ..quadraticBezierTo(
+            batPos.dx + 7,
+            batPos.dy - 7,
+            batPos.dx,
+            batPos.dy,
+          )
           ..close();
         canvas.drawPath(
           bat,
-          Paint()..color = const Color(0xFF0F172A).withValues(alpha: 0.95 * fade),
+          Paint()
+            ..color = const Color(0xFF0F172A).withValues(alpha: 0.95 * fade),
         );
       }
     }
@@ -481,7 +520,11 @@ class _CaptureCombatPainter extends CustomPainter {
       canvas.translate(center.dx, center.dy);
       canvas.rotate(-1.2 + 1.5 * p);
       final RRect log = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(0, -r * 0.15 * (1 - p)), width: r * 1.25, height: r * 0.32),
+        Rect.fromCenter(
+          center: Offset(0, -r * 0.15 * (1 - p)),
+          width: r * 1.25,
+          height: r * 0.32,
+        ),
         Radius.circular(r * 0.12),
       );
       canvas.drawRRect(log, Paint()..color = const Color(0xFF78350F));
@@ -507,10 +550,14 @@ class _CaptureCombatPainter extends CustomPainter {
         final double a = i * (math.pi / 3) + 0.2;
         final Path p = Path()
           ..moveTo(center.dx, center.dy)
-          ..lineTo(center.dx + math.cos(a + 0.15) * r * 0.45 * imp,
-              center.dy + math.sin(a + 0.15) * r * 0.45 * imp)
-          ..lineTo(center.dx + math.cos(a - 0.1) * r * 0.85 * imp,
-              center.dy + math.sin(a - 0.1) * r * 0.85 * imp);
+          ..lineTo(
+            center.dx + math.cos(a + 0.15) * r * 0.45 * imp,
+            center.dy + math.sin(a + 0.15) * r * 0.45 * imp,
+          )
+          ..lineTo(
+            center.dx + math.cos(a - 0.1) * r * 0.85 * imp,
+            center.dy + math.sin(a - 0.1) * r * 0.85 * imp,
+          );
         canvas.drawPath(p, crack);
       }
 
@@ -543,7 +590,12 @@ class _CaptureCombatPainter extends CustomPainter {
       canvas.rotate(2 * math.pi / 3);
       final Path swirl = Path()
         ..moveTo(0, 0)
-        ..quadraticBezierTo(r * 0.42, -r * 0.35, r * 0.85 * (0.4 + 0.6 * t), r * 0.18);
+        ..quadraticBezierTo(
+          r * 0.42,
+          -r * 0.35,
+          r * 0.85 * (0.4 + 0.6 * t),
+          r * 0.18,
+        );
       canvas.drawPath(
         swirl,
         Paint()
@@ -580,8 +632,8 @@ class _CaptureCombatPainter extends CustomPainter {
     }
   }
 
-  /// 9. Classic Disc: Golden royal crown stamp + fanfare confetti!
-  void _paintRoyalCrownSlam(
+  /// 9. Classic Pawn: golden star stamp + fanfare confetti!
+  void _paintRoyalStarSlam(
     Canvas canvas,
     Offset center,
     double r,
@@ -597,22 +649,26 @@ class _CaptureCombatPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3.6,
     );
-    // Golden crown silhouette pulsing at center
-    final double crownScale = math.sin(math.min(t * 1.4, 1.0) * math.pi);
-    final double cw = r * 0.55 * (0.5 + 0.5 * crownScale);
-    final double ch = cw * 0.7;
-    final Path crown = Path()
-      ..moveTo(center.dx - cw * 0.5, center.dy + ch * 0.4)
-      ..lineTo(center.dx - cw * 0.55, center.dy - ch * 0.35)
-      ..lineTo(center.dx - cw * 0.2, center.dy)
-      ..lineTo(center.dx, center.dy - ch * 0.5)
-      ..lineTo(center.dx + cw * 0.2, center.dy)
-      ..lineTo(center.dx + cw * 0.55, center.dy - ch * 0.35)
-      ..lineTo(center.dx + cw * 0.5, center.dy + ch * 0.4)
-      ..close();
-    canvas.drawPath(
-      crown,
-      Paint()..color = const Color(0xFFFACC15).withValues(alpha: 0.95 * fade),
+    // Golden star emblem pulsing at center (matches the pawn's badge)
+    final double starScale = math.sin(math.min(t * 1.4, 1.0) * math.pi);
+    final double starR = r * 0.52 * (0.5 + 0.5 * starScale);
+    _drawMiniStar(
+      canvas,
+      center + Offset(0, starR * 0.1),
+      starR,
+      Colors.black.withValues(alpha: 0.32 * fade),
+    );
+    _drawMiniStar(
+      canvas,
+      center,
+      starR,
+      const Color(0xFFFACC15).withValues(alpha: 0.95 * fade),
+    );
+    _drawMiniStar(
+      canvas,
+      center - Offset(0, starR * 0.12),
+      starR * 0.55,
+      const Color(0xFFFFF3B0).withValues(alpha: 0.9 * fade),
     );
   }
 

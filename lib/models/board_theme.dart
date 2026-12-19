@@ -4,7 +4,6 @@ enum BoardTheme {
   classic,
   dragonFlame,
   flame,
-  weather,
   space;
 
   String get displayName {
@@ -15,8 +14,6 @@ enum BoardTheme {
         return 'Dragon Flame';
       case BoardTheme.flame:
         return 'Flame';
-      case BoardTheme.weather:
-        return 'Weather';
       case BoardTheme.space:
         return 'Space';
     }
@@ -30,8 +27,6 @@ enum BoardTheme {
         return 'Elemental flame and frost';
       case BoardTheme.flame:
         return 'Jungle, earth, and water';
-      case BoardTheme.weather:
-        return 'Sunshine, storm, and sea';
       case BoardTheme.space:
         return 'A cosmic board among the stars';
     }
@@ -45,8 +40,6 @@ enum BoardTheme {
         return 'assets/boards/dragon_flame.png';
       case BoardTheme.flame:
         return 'assets/boards/flame.png';
-      case BoardTheme.weather:
-        return 'assets/boards/weather.png';
       case BoardTheme.space:
         return 'assets/boards/space.png';
     }
@@ -60,8 +53,6 @@ enum BoardTheme {
         return const Color(0xFF332B29);
       case BoardTheme.flame:
         return const Color(0xFFE9E2C8);
-      case BoardTheme.weather:
-        return const Color(0xFFFFF8E8);
       case BoardTheme.space:
         return const Color(0xFF101A3A);
     }
@@ -75,8 +66,6 @@ enum BoardTheme {
         return const Color(0xFFFFB74D).withValues(alpha: 0.62);
       case BoardTheme.flame:
         return const Color(0xFF536B42).withValues(alpha: 0.55);
-      case BoardTheme.weather:
-        return const Color(0xFF82766C).withValues(alpha: 0.48);
       case BoardTheme.space:
         return const Color(0xFF8DA8FF).withValues(alpha: 0.52);
     }
@@ -90,8 +79,6 @@ enum BoardTheme {
         return const Color(0xFF3A211B);
       case BoardTheme.flame:
         return const Color(0xFF253C2A);
-      case BoardTheme.weather:
-        return const Color(0xFF364B62);
       case BoardTheme.space:
         return const Color(0xFF11152E);
     }
@@ -105,8 +92,6 @@ enum BoardTheme {
         return const Color(0xFF2A201E);
       case BoardTheme.flame:
         return const Color(0xFF40523D);
-      case BoardTheme.weather:
-        return const Color(0xFF435A68);
       case BoardTheme.space:
         return const Color(0xFF151B45);
     }
@@ -120,8 +105,6 @@ enum BoardTheme {
         return const Color(0xFF251D1B);
       case BoardTheme.flame:
         return const Color(0xFFF0EBCF);
-      case BoardTheme.weather:
-        return const Color(0xFFFFF9EA);
       case BoardTheme.space:
         return const Color(0xFF172149);
     }
@@ -135,8 +118,6 @@ enum BoardTheme {
         return const Color(0xFFFFD180);
       case BoardTheme.flame:
         return const Color(0xFF50744A);
-      case BoardTheme.weather:
-        return const Color(0xFF527B9B);
       case BoardTheme.space:
         return const Color(0xFFFFD166);
     }
@@ -150,8 +131,6 @@ enum BoardTheme {
         return Icons.local_fire_department_rounded;
       case BoardTheme.flame:
         return Icons.eco_rounded;
-      case BoardTheme.weather:
-        return Icons.wb_sunny_rounded;
       case BoardTheme.space:
         return Icons.auto_awesome_rounded;
     }
@@ -165,8 +144,6 @@ enum BoardTheme {
         return Icons.local_fire_department_rounded;
       case BoardTheme.flame:
         return Icons.park_rounded;
-      case BoardTheme.weather:
-        return Icons.thunderstorm_rounded;
       case BoardTheme.space:
         return Icons.public_rounded;
     }
@@ -179,14 +156,12 @@ enum BoardTheme {
       BoardTheme.classic => Colors.white,
       BoardTheme.dragonFlame => const Color(0xFF3B2119),
       BoardTheme.flame => const Color(0xFFD8D6A9),
-      BoardTheme.weather => const Color(0xFFFFF4D6),
       BoardTheme.space => const Color(0xFF111B47),
     };
     final double amount = switch (this) {
       BoardTheme.classic => 0.0,
       BoardTheme.dragonFlame => 0.30,
       BoardTheme.flame => 0.28,
-      BoardTheme.weather => 0.30,
       BoardTheme.space => 0.27,
     };
     return Color.lerp(teamColor, blendTo, amount)!;
@@ -198,7 +173,6 @@ enum BoardTheme {
       BoardTheme.classic => Colors.white,
       BoardTheme.dragonFlame => const Color(0xFF1C1716),
       BoardTheme.flame => const Color(0xFF263C27),
-      BoardTheme.weather => const Color(0xFFEDF4E8),
       BoardTheme.space => const Color(0xFF101832),
     };
     return Color.lerp(teamColor, blendTo, 0.23)!;

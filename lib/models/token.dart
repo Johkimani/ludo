@@ -1,9 +1,4 @@
-enum LudoColor {
-  red,
-  green,
-  yellow,
-  blue,
-}
+enum LudoColor { red, green, yellow, blue }
 
 enum TokenArchetype {
   classic,
@@ -19,7 +14,7 @@ enum TokenArchetype {
   String get displayName {
     switch (this) {
       case TokenArchetype.classic:
-        return 'Classic Disc';
+        return 'Classic Pawn';
       case TokenArchetype.runner:
         return 'Silent Blades';
       case TokenArchetype.dragon:
@@ -42,7 +37,7 @@ enum TokenArchetype {
   String get tagline {
     switch (this) {
       case TokenArchetype.classic:
-        return '3D glossy Ludo crown';
+        return 'Golden-star standing pawn';
       case TokenArchetype.runner:
         return 'Dual-dagger sprint & slash';
       case TokenArchetype.dragon:

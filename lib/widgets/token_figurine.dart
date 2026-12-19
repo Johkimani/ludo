@@ -399,9 +399,9 @@ class _TokenFigurineState extends State<TokenFigurine>
             width: size,
             height: size,
             fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => _Classic3DDisc(
+            errorBuilder: (_, _, _) => _ClassicPawn(
               color: teamColor,
-              size: size * 0.78,
+              size: size * 0.9,
               isMovable: isMovable,
               pulseT: pulseT,
             ),
@@ -1048,9 +1048,9 @@ class _TokenFigurineState extends State<TokenFigurine>
               height: widget.size,
               fit: BoxFit.contain,
               filterQuality: FilterQuality.medium,
-              errorBuilder: (_, _, _) => _Classic3DDisc(
+              errorBuilder: (_, _, _) => _ClassicPawn(
                 color: teamColor,
-                size: widget.size * 0.78,
+                size: widget.size,
                 isMovable: widget.isMovable,
                 pulseT: pulseT,
               ),
@@ -1059,7 +1059,7 @@ class _TokenFigurineState extends State<TokenFigurine>
         );
 
       case TokenArchetype.classic:
-        return _Classic3DDisc(
+        return _ClassicPawn(
           color: teamColor,
           size: widget.size,
           isMovable: widget.isMovable,
@@ -1111,16 +1111,18 @@ class _TokenFigurineState extends State<TokenFigurine>
               0.20 * slam +
               (widget.isMovable ? 0.06 * pulseT : 0.0);
 
-          return Transform.translate(
-            offset: Offset(0, liftY),
-            child: Transform.scale(
+          // The pawn hops in place; its contact shadow stays pinned to the
+          // board inside the painter instead of riding along with the hop.
+          return SizedBox(
+            width: widget.size,
+            height: widget.size,
+            child: _ClassicPawn(
+              color: teamColor,
+              size: widget.size,
+              isMovable: widget.isMovable,
+              pulseT: pulseT,
+              lift: liftY,
               scale: sc,
-              child: _Classic3DDisc(
-                color: teamColor,
-                size: widget.size,
-                isMovable: widget.isMovable,
-                pulseT: pulseT,
-              ),
             ),
           );
         }
@@ -1337,67 +1339,358 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 }
 
-class _Classic3DDisc extends StatelessWidget {
+/// The default Ludo piece: a glossy standing pawn with a golden star on
+/// its head — spherical head, gold collar, flared body and gold-rimmed
+/// base, matching the classic tabletop token.
+class _ClassicPawn extends StatelessWidget {
   final Color color;
   final double size;
   final bool isMovable;
   final double pulseT;
 
-  const _Classic3DDisc({
+  /// Screen-space hop offset (negative = airborne) and base-anchored
+  /// scale, animated by the caller. The contact shadow stays pinned.
+  final double lift;
+  final double scale;
+
+  const _ClassicPawn({
     required this.color,
     required this.size,
     required this.isMovable,
     required this.pulseT,
+    this.lift = 0.0,
+    this.scale = 1.0,
   });
 
   @override
   Widget build(BuildContext context) {
-    final Color lighter = Color.lerp(color, Colors.white, 0.36)!;
-    final Color darker = Color.lerp(color, Colors.black, 0.34)!;
-
-    return Container(
+    return SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white,
-        border: Border.all(
-          color: isMovable ? const Color(0xFFFACC15) : const Color(0xFF0F172A),
-          width: isMovable ? 2.2 : 1.3,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: (isMovable ? const Color(0xFFFACC15) : Colors.black)
-                .withValues(alpha: isMovable ? (0.45 + 0.3 * pulseT) : 0.32),
-            blurRadius: isMovable ? 9 : 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      padding: EdgeInsets.all(size * 0.11),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            center: const Alignment(-0.32, -0.36),
-            radius: 0.9,
-            colors: [lighter, color, darker],
-            stops: const [0.0, 0.55, 1.0],
-          ),
-          border: Border.all(color: darker.withValues(alpha: 0.65), width: 0.9),
-        ),
-        child: Align(
-          alignment: const Alignment(-0.35, -0.38),
-          child: Container(
-            width: size * 0.24,
-            height: size * 0.15,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(size),
-              color: Colors.white.withValues(alpha: 0.55),
-            ),
-          ),
+      child: CustomPaint(
+        painter: _ClassicPawnPainter(
+          color: color,
+          isMovable: isMovable,
+          pulseT: pulseT,
+          lift: lift,
+          scale: scale,
         ),
       ),
     );
+  }
+}
+
+class _ClassicPawnPainter extends CustomPainter {
+  final Color color;
+  final bool isMovable;
+  final double pulseT;
+  final double lift;
+  final double scale;
+
+  const _ClassicPawnPainter({
+    required this.color,
+    required this.isMovable,
+    required this.pulseT,
+    required this.lift,
+    required this.scale,
+  });
+
+  static const Color _goldLight = Color(0xFFFFF0BC);
+  static const Color _gold = Color(0xFFF2A81D);
+  static const Color _goldDeep = Color(0xFF9A5F08);
+  static const Color _goldEdge = Color(0xFF8A5A00);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double s = size.shortestSide;
+    final double cx = size.width / 2;
+    final double groundY = s * 0.965;
+
+    final Color lighter = Color.lerp(color, Colors.white, 0.42)!;
+    final Color darker = Color.lerp(color, Colors.black, 0.42)!;
+
+    // Contact shadow stays on the board while the pawn hops above it.
+    final double shadowStrength = (1.0 + lift / (s * 0.30)).clamp(0.25, 1.0);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(cx, groundY - s * 0.012),
+        width: s * 0.64,
+        height: s * 0.10,
+      ),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.42 * shadowStrength)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.035),
+    );
+
+    // Golden halo under a selectable pawn.
+    if (isMovable) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(cx, groundY - s * 0.03),
+          width: s * 0.74,
+          height: s * 0.24,
+        ),
+        Paint()
+          ..color = const Color(
+            0xFFFDE047,
+          ).withValues(alpha: 0.26 + 0.30 * pulseT)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.08),
+      );
+    }
+
+    canvas.save();
+    canvas.translate(cx, groundY + lift);
+    canvas.scale(scale);
+    canvas.translate(-cx, -groundY);
+
+    _paintBody(canvas, s, cx, lighter, darker);
+    _paintCollar(canvas, s, cx);
+    _paintHead(canvas, s, cx, lighter, darker);
+
+    canvas.restore();
+  }
+
+  void _paintBody(
+    Canvas canvas,
+    double s,
+    double cx,
+    Color lighter,
+    Color darker,
+  ) {
+    final Path body = Path()
+      ..moveTo(cx - 0.115 * s, 0.445 * s)
+      ..cubicTo(
+        cx - 0.118 * s,
+        0.520 * s,
+        cx - 0.135 * s,
+        0.575 * s,
+        cx - 0.165 * s,
+        0.645 * s,
+      )
+      ..cubicTo(
+        cx - 0.200 * s,
+        0.720 * s,
+        cx - 0.300 * s,
+        0.795 * s,
+        cx - 0.300 * s,
+        0.895 * s,
+      )
+      ..quadraticBezierTo(cx - 0.300 * s, 0.965 * s, cx - 0.235 * s, 0.965 * s)
+      ..lineTo(cx + 0.235 * s, 0.965 * s)
+      ..quadraticBezierTo(cx + 0.300 * s, 0.965 * s, cx + 0.300 * s, 0.895 * s)
+      ..cubicTo(
+        cx + 0.300 * s,
+        0.795 * s,
+        cx + 0.200 * s,
+        0.720 * s,
+        cx + 0.165 * s,
+        0.645 * s,
+      )
+      ..cubicTo(
+        cx + 0.135 * s,
+        0.575 * s,
+        cx + 0.118 * s,
+        0.520 * s,
+        cx + 0.115 * s,
+        0.445 * s,
+      )
+      ..close();
+
+    final Rect bodyBounds = Rect.fromLTRB(
+      cx - 0.32 * s,
+      0.44 * s,
+      cx + 0.32 * s,
+      0.97 * s,
+    );
+    canvas.drawPath(
+      body,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [lighter, color, darker],
+          stops: const [0.0, 0.45, 1.0],
+        ).createShader(bodyBounds),
+    );
+
+    canvas.save();
+    canvas.clipPath(body);
+    // Left-flank gloss and right-side shade for roundness.
+    canvas.drawRect(
+      bodyBounds,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Color(0x52FFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x00000000),
+            Color(0x2E000000),
+          ],
+          stops: [0.0, 0.45, 0.7, 1.0],
+        ).createShader(bodyBounds),
+    );
+    // Gold rim band wrapped around the base.
+    final Rect band = Rect.fromLTRB(
+      cx - 0.33 * s,
+      0.893 * s,
+      cx + 0.33 * s,
+      0.975 * s,
+    );
+    canvas.drawRect(
+      band,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFE7A6), _gold, _goldDeep],
+          stops: [0.0, 0.45, 1.0],
+        ).createShader(band),
+    );
+    canvas.drawLine(
+      Offset(cx - 0.30 * s, 0.896 * s),
+      Offset(cx + 0.30 * s, 0.896 * s),
+      Paint()
+        ..color = const Color(0xFFFFF6D2)
+        ..strokeWidth = s * 0.010,
+    );
+    canvas.restore();
+
+    canvas.drawPath(
+      body,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * 0.008
+        ..color = darker.withValues(alpha: 0.55),
+    );
+  }
+
+  void _paintCollar(Canvas canvas, double s, double cx) {
+    final Rect outer = Rect.fromCenter(
+      center: Offset(cx, 0.437 * s),
+      width: 0.415 * s,
+      height: 0.118 * s,
+    );
+    canvas.drawOval(
+      outer,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_goldLight, _gold, _goldDeep],
+          stops: [0.0, 0.5, 1.0],
+        ).createShader(outer),
+    );
+    canvas.drawOval(
+      outer,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * 0.010
+        ..color = _goldEdge,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(cx, 0.414 * s),
+        width: 0.32 * s,
+        height: 0.046 * s,
+      ),
+      Paint()..color = Colors.white.withValues(alpha: 0.5),
+    );
+  }
+
+  void _paintHead(
+    Canvas canvas,
+    double s,
+    double cx,
+    Color lighter,
+    Color darker,
+  ) {
+    final Offset c = Offset(cx, 0.245 * s);
+    final double r = 0.17 * s;
+
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.34, -0.40),
+          radius: 0.95,
+          colors: [lighter, color, darker],
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+    // Cool rim light along the lower-right edge.
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r * 0.92),
+      0.12 * math.pi,
+      0.72 * math.pi,
+      false,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.28)
+        ..strokeWidth = s * 0.016
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke,
+    );
+
+    // Golden star emblem with a soft drop shadow for depth.
+    canvas.drawPath(
+      _starPath(c + Offset(0, s * 0.006), r * 0.58, r * 0.27),
+      Paint()..color = Colors.black.withValues(alpha: 0.30),
+    );
+    final Path star = _starPath(c, r * 0.58, r * 0.27);
+    canvas.drawPath(
+      star,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFFF3C4), Color(0xFFF7C34A), Color(0xFFD08A0B)],
+        ).createShader(Rect.fromCircle(center: c, radius: r * 0.6)),
+    );
+    canvas.drawPath(
+      star,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * 0.007
+        ..color = const Color(0xFF9A6100),
+    );
+
+    // Glossy specular highlight on the upper-left of the sphere.
+    canvas.save();
+    canvas.translate(c.dx - r * 0.44, c.dy - r * 0.52);
+    canvas.rotate(-0.7);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: r * 0.62, height: r * 0.30),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.6)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.10),
+    );
+    canvas.restore();
+  }
+
+  static Path _starPath(Offset center, double outer, double inner) {
+    final Path p = Path();
+    for (int i = 0; i < 10; i++) {
+      final double a = -math.pi / 2 + i * math.pi / 5;
+      final double rad = i.isEven ? outer : inner;
+      final Offset o = center + Offset(math.cos(a) * rad, math.sin(a) * rad);
+      if (i == 0) {
+        p.moveTo(o.dx, o.dy);
+      } else {
+        p.lineTo(o.dx, o.dy);
+      }
+    }
+    p.close();
+    return p;
+  }
+
+  @override
+  bool shouldRepaint(covariant _ClassicPawnPainter oldDelegate) {
+    return oldDelegate.color != color ||
+        oldDelegate.isMovable != isMovable ||
+        oldDelegate.pulseT != pulseT ||
+        oldDelegate.lift != lift ||
+        oldDelegate.scale != scale;
   }
 }

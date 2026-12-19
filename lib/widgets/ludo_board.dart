@@ -119,7 +119,6 @@ class LudoBoard extends StatelessWidget {
 
             for (final token in tokens) {
               final bool isMovable = movableTokens.contains(token);
-              final bool isFigurine = token.archetype != TokenArchetype.classic;
 
               double baseCenterX;
               double baseCenterY;
@@ -167,7 +166,9 @@ class LudoBoard extends StatelessWidget {
                 }
               }
 
-              final double size = isFigurine ? baseSize * 1.48 : baseSize;
+              // Every style stands as a figurine: taller than the cell
+              // square and bottom-anchored so its base sits on the board.
+              final double size = baseSize * 1.48;
               final double hitSize = isMovable
                   ? (size > cellSize * 1.35 ? size : cellSize * 1.35).clamp(
                       38.0,
@@ -175,9 +176,7 @@ class LudoBoard extends StatelessWidget {
                     )
                   : size;
               final double left = baseCenterX - size * 0.5;
-              final double top = isFigurine
-                  ? baseCenterY + baseSize * 0.34 - size
-                  : baseCenterY - size * 0.5;
+              final double top = baseCenterY + baseSize * 0.34 - size;
 
               laidOut.add((
                 token: token,

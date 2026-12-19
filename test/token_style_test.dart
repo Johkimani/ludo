@@ -81,7 +81,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Classic Disc'), findsOneWidget);
+    expect(find.text('Classic Pawn'), findsOneWidget);
     await tester.tap(find.byType(TokenStyleButton));
     await tester.pumpAndSettle();
 
