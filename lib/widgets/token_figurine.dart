@@ -128,6 +128,24 @@ class _TokenFigurineState extends State<TokenFigurine>
     }
   }
 
+  bool get _showBrawlerDirectionMarker {
+    if (widget.archetype != TokenArchetype.brawler ||
+        widget.color != LudoColor.red ||
+        widget.stepIndex < 0 ||
+        widget.stepIndex > 50) {
+      return false;
+    }
+
+    final (row, col) = BoardCoordinates.gridPositionForToken(
+      LudoToken(color: widget.color, id: 0, stepIndex: widget.stepIndex),
+    );
+    final bool topLeftVertical =
+        col == 6 && row <= 5 && _heading == _TrackHeading.up;
+    final bool bottomLeftVertical =
+        col == 0 && row == 8 && _heading == _TrackHeading.up;
+    return topLeftVertical || bottomLeftVertical;
+  }
+
   _TrackHeading _headingBetweenSteps(int fromStep, int toStep) {
     final (r1, c1) = BoardCoordinates.gridPositionForToken(
       LudoToken(color: widget.color, id: 0, stepIndex: fromStep),
@@ -1414,6 +1432,42 @@ class _TokenFigurineState extends State<TokenFigurine>
                         children: [screenFx, bodyLayer],
                       ),
               ),
+              // Larger, high-contrast direction marker on Timber Cat's two
+              // red-route sections whose front-facing art is ambiguous.
+              if (_showBrawlerDirectionMarker)
+                Positioned(
+                  left:
+                      widget.size * (0.5 + dirX * 0.42) -
+                      (widget.size * 0.24).clamp(14.0, 24.0) / 2,
+                  top:
+                      widget.size * (0.5 + dirY * 0.42) -
+                      (widget.size * 0.24).clamp(14.0, 24.0) / 2,
+                  child: IgnorePointer(
+                    child: Transform.rotate(
+                      angle: math.atan2(dirY, dirX),
+                      child: Container(
+                        width: (widget.size * 0.24).clamp(14.0, 24.0),
+                        height: (widget.size * 0.24).clamp(14.0, 24.0),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xFFFFE45C),
+                          border: Border.all(
+                            color: const Color(0xFF3B2400),
+                            width: 1.5,
+                          ),
+                          boxShadow: const [
+                            BoxShadow(color: Colors.black87, blurRadius: 4),
+                          ],
+                        ),
+                        child: Icon(
+                          Icons.arrow_forward_rounded,
+                          size: (widget.size * 0.19).clamp(11.0, 19.0),
+                          color: const Color(0xFF2C1A00),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               // Forward heading chevron on track
               if (widget.stepIndex >= 0 && widget.stepIndex < 56)
                 Positioned(
