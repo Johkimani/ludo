@@ -167,6 +167,9 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 
   double _headingPitchFor(_TrackHeading h) {
+    if (widget.archetype == TokenArchetype.brawler && h == _TrackHeading.up) {
+      return 1.25;
+    }
     switch (h) {
       case _TrackHeading.up:
         return 0.58;
@@ -179,6 +182,9 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 
   double _headingDepthScaleFor(_TrackHeading h) {
+    if (widget.archetype == TokenArchetype.brawler && h == _TrackHeading.up) {
+      return 0.94;
+    }
     switch (h) {
       case _TrackHeading.up:
         return 0.90;
@@ -1254,12 +1260,12 @@ class _TokenFigurineState extends State<TokenFigurine>
               (_currentPerspectiveYaw / _frontFacingYawAmount) *
                   _frontFacingLeanAmount +
               turnBank;
-          // Timber Cat's artwork has an inherent left/down gaze. Mirroring
-          // right/up headings makes his face point the same way as the track
+          // Timber Cat's artwork has an inherent left gaze. Mirroring the
+          // right heading makes his face point the same way as the track
           // instead of exactly opposite it.
           final bool mirrorBrawler =
               widget.archetype == TokenArchetype.brawler &&
-              (_heading == _TrackHeading.right || _heading == _TrackHeading.up);
+              _heading == _TrackHeading.right;
           final double facingScale =
               (mirrorBrawler ? -1.0 : 1.0) * _currentDepthScale;
           bodyTransform
