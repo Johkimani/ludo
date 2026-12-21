@@ -1254,11 +1254,19 @@ class _TokenFigurineState extends State<TokenFigurine>
               (_currentPerspectiveYaw / _frontFacingYawAmount) *
                   _frontFacingLeanAmount +
               turnBank;
+          // Timber Cat's artwork has an inherent left/down gaze. Mirroring
+          // right/up headings makes his face point the same way as the track
+          // instead of exactly opposite it.
+          final bool mirrorBrawler =
+              widget.archetype == TokenArchetype.brawler &&
+              (_heading == _TrackHeading.right || _heading == _TrackHeading.up);
+          final double facingScale =
+              (mirrorBrawler ? -1.0 : 1.0) * _currentDepthScale;
           bodyTransform
             ..rotateX(_currentPerspectivePitch)
             ..rotateY(_currentPerspectiveYaw)
             ..rotateZ(directionLean)
-            ..scaleByDouble(_currentDepthScale, _currentDepthScale, 1.0, 1.0);
+            ..scaleByDouble(facingScale, _currentDepthScale, 1.0, 1.0);
         } else {
           // Saucer / reef star: keep the old pseudo-3D hover (mirror for the
           // leftward run, perspective pitch for the vertical headings).
