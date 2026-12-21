@@ -167,9 +167,6 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 
   double _headingPitchFor(_TrackHeading h) {
-    if (widget.archetype == TokenArchetype.brawler && h == _TrackHeading.up) {
-      return 1.25;
-    }
     switch (h) {
       case _TrackHeading.up:
         return 0.58;
@@ -182,9 +179,6 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 
   double _headingDepthScaleFor(_TrackHeading h) {
-    if (widget.archetype == TokenArchetype.brawler && h == _TrackHeading.up) {
-      return 0.94;
-    }
     switch (h) {
       case _TrackHeading.up:
         return 0.90;
@@ -1408,6 +1402,41 @@ class _TokenFigurineState extends State<TokenFigurine>
                         children: [screenFx, bodyLayer],
                       ),
               ),
+              // Timber Cat's front-facing art keeps a downward gaze when
+              // pitched up. A small eye-level marker makes the upward heading
+              // readable without foreshortening the sprite.
+              if (widget.archetype == TokenArchetype.brawler &&
+                  _heading == _TrackHeading.up &&
+                  widget.stepIndex >= 0)
+                Positioned(
+                  left: widget.size * 0.42,
+                  top: widget.size * 0.20,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: widget.size * 0.16,
+                      height: widget.size * 0.16,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: teamColor.withValues(alpha: 0.34),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            blurRadius: 6,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        Icons.arrow_drop_up_rounded,
+                        size: (widget.size * 0.13).clamp(9.0, 16.0),
+                        color: Colors.white,
+                        shadows: const [
+                          Shadow(color: Colors.black87, blurRadius: 3),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               // Forward heading chevron on track
               if (widget.stepIndex >= 0 && widget.stepIndex < 56)
                 Positioned(
