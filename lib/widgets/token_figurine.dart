@@ -129,21 +129,12 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 
   bool get _showBrawlerDirectionMarker {
-    if (widget.archetype != TokenArchetype.brawler ||
-        widget.color != LudoColor.red ||
-        widget.stepIndex < 0 ||
-        widget.stepIndex > 50) {
-      return false;
-    }
-
-    final (row, col) = BoardCoordinates.gridPositionForToken(
-      LudoToken(color: widget.color, id: 0, stepIndex: widget.stepIndex),
-    );
-    final bool topLeftVertical =
-        col == 6 && row <= 5 && _heading == _TrackHeading.up;
-    final bool bottomLeftVertical =
-        col == 0 && row == 8 && _heading == _TrackHeading.up;
-    return topLeftVertical || bottomLeftVertical;
+    // Timber Cat's front-facing art reads clearly left/right, but up/down is
+    // ambiguous on a flat sprite. Show a clear travel cue on vertical tracks.
+    return widget.archetype == TokenArchetype.brawler &&
+        widget.stepIndex >= 0 &&
+        widget.stepIndex < 56 &&
+        (_heading == _TrackHeading.up || _heading == _TrackHeading.down);
   }
 
   _TrackHeading _headingBetweenSteps(int fromStep, int toStep) {
