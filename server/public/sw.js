@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'ludo-pwa-v2';
+﻿const CACHE_NAME = 'ludo-pwa-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -29,9 +29,21 @@ const NETWORK_FIRST = new Set([
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.all(
+      CORE_ASSETS.map(async (asset) => {
+        try {
+          const response = await fetch(asset, { cache: 'reload' });
+          if (response && response.ok) {
+            await cache.put(asset, response);
+          }
+        } catch (_) {
+          // Best-effort precache; runtime caching fills gaps.
+        }
+      })
+    );
+  })());
 });
 
 self.addEventListener('activate', (event) => {
