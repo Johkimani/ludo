@@ -1,11 +1,12 @@
 {
-    "name": "ludo_game",
-    "short_name": "ludo_game",
+    "name": "Ludo",
+    "short_name": "Ludo",
     "start_url": ".",
+    "scope": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F5F7FA",
+    "theme_color": "#1B5E20",
+    "description": "Play Ludo offline or online with friends.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
