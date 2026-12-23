@@ -4,6 +4,7 @@ import 'package:ludo_game/models/board_theme.dart';
 import 'package:ludo_game/models/online_models.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
+import 'package:ludo_game/utils/pwa_install.dart';
 import 'package:ludo_game/widgets/dice_style_picker.dart';
 import 'package:ludo_game/widgets/ludo_board.dart';
 import 'package:ludo_game/widgets/online_room_dialog.dart';
@@ -29,10 +30,15 @@ class _GameScreenState extends State<GameScreen>
 
   Player? _announcedWinner;
 
+  void _onPwaInstallChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     _controller.addListener(_onControllerChanged);
+    PwaInstall.addListener(_onPwaInstallChanged);
     _controller.onOnlineError = (message) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -91,6 +97,7 @@ class _GameScreenState extends State<GameScreen>
   @override
   void dispose() {
     _controller.removeListener(_onControllerChanged);
+    PwaInstall.removeListener(_onPwaInstallChanged);
     _celebrationController.dispose();
     _controller.dispose();
     super.dispose();
@@ -778,10 +785,35 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
               )
-            : const Text(
-                'Ludo',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
-              ),
+            : (PwaInstall.canInstall || PwaInstall.isIosInstall)
+                ? TextButton.icon(
+                    onPressed: () async {
+                      if (PwaInstall.isIosInstall && !PwaInstall.canInstall) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'To install: tap Share, then "Add to Home Screen".',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      await PwaInstall.promptInstall();
+                    },
+                    icon: const Icon(Icons.download_rounded, size: 18),
+                    label: const Text(
+                      'Install',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                  )
+                : const Text(
+                    'Ludo',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                  ),
         actions: [
           TextButton.icon(
             onPressed: () => _showOnlineRoomDialog(),
