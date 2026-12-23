@@ -9,6 +9,7 @@ import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/services/client_identity.dart';
 import 'package:ludo_game/services/multiplayer_client.dart';
+import 'package:ludo_game/utils/local_prefs.dart';
 
 enum BotDifficulty { beginner, medium, hard }
 
@@ -79,7 +80,61 @@ class GameController extends ChangeNotifier {
     if (multiplayerClient != null) {
       attachMultiplayerClient(multiplayerClient);
     }
+    _loadLocalPrefs();
     _applyInitialTurnForHuman(scheduleBotIfNeeded: true);
+  }
+
+  void _loadLocalPrefs() {
+    for (final player in players) {
+      final String? archetypeName = LocalPrefs.getString(
+        'ludo.archetype.${player.color.name}',
+      );
+      if (archetypeName != null) {
+        for (final value in TokenArchetype.values) {
+          if (value.name == archetypeName) {
+            for (final token in player.tokens) {
+              token.archetype = value;
+            }
+            break;
+          }
+        }
+      }
+
+      final String? avatarName = LocalPrefs.getString(
+        'ludo.avatar.${player.color.name}',
+      );
+      if (avatarName != null) {
+        for (final value in PlayerAvatar.values) {
+          if (value.name == avatarName) {
+            player.avatar = value;
+            break;
+          }
+        }
+      }
+    }
+
+    final String? themeName = LocalPrefs.getString('ludo.boardTheme');
+    if (themeName != null) {
+      for (final value in BoardTheme.values) {
+        if (value.name == themeName) {
+          _boardTheme = value;
+          break;
+        }
+      }
+    }
+
+    final String? diceName = LocalPrefs.getString('ludo.diceStyle');
+    if (diceName != null) {
+      for (final value in DiceStyle.values) {
+        if (value.name == diceName) {
+          _diceStyle = value;
+          for (final player in players) {
+            player.diceStyle = value;
+          }
+          break;
+        }
+      }
+    }
   }
 
   bool get isOnline => _isOnline;
@@ -550,6 +605,7 @@ class GameController extends ChangeNotifier {
   }
 
   void setPlayerArchetype(LudoColor color, TokenArchetype archetype) {
+    LocalPrefs.setString('ludo.archetype.${color.name}', archetype.name);
     if (_isOnline) {
       _multiplayerClient?.send({
         'type': 'set_archetype',
@@ -574,6 +630,7 @@ class GameController extends ChangeNotifier {
   }
 
   void setPlayerAvatar(LudoColor color, PlayerAvatar avatar) {
+    LocalPrefs.setString('ludo.avatar.${color.name}', avatar.name);
     if (_isOnline) {
       _multiplayerClient?.send({
         'type': 'set_avatar',
@@ -593,10 +650,12 @@ class GameController extends ChangeNotifier {
 
   void setBoardTheme(BoardTheme theme) {
     _boardTheme = theme;
+    LocalPrefs.setString('ludo.boardTheme', theme.name);
     notifyListeners();
   }
 
   void setDiceStyle(DiceStyle style) {
+    LocalPrefs.setString('ludo.diceStyle', style.name);
     if (_isOnline) {
       if (!isOnlineHost) return;
       _multiplayerClient?.send({
@@ -609,6 +668,7 @@ class GameController extends ChangeNotifier {
     for (final player in players) {
       player.diceStyle = style;
     }
+    LocalPrefs.setString('ludo.diceStyle', style.name);
     notifyListeners();
   }
 
