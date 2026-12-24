@@ -47,7 +47,8 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
     super.initState();
     final String savedName = ClientIdentityStore.getPlayerName();
     final String defaultUrl =
-        ClientIdentityStore.getSavedServerUrl() ?? MultiplayerServerConfig.defaultWsUrl();
+        ClientIdentityStore.getSavedServerUrl() ??
+        MultiplayerServerConfig.defaultWsUrl();
 
     _nameController = TextEditingController(text: savedName);
     _codeController = TextEditingController(
@@ -181,9 +182,7 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
       decoration: BoxDecoration(
         color: const Color(0xFF0F172A).withValues(alpha: 0.42),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.16),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
       ),
       child: child,
     );
@@ -287,8 +286,10 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                 controller: _nameController,
                 maxLength: 18,
                 style: const TextStyle(color: Colors.white, fontSize: 13.5),
-                decoration: _inputDecoration('Your Name', hint: 'e.g. Kim')
-                    .copyWith(counterText: ''),
+                decoration: _inputDecoration(
+                  'Your Name',
+                  hint: 'e.g. Kim',
+                ).copyWith(counterText: ''),
               ),
               if (_isJoinMode) ...[
                 const SizedBox(height: 10),
@@ -309,21 +310,27 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                     fontWeight: FontWeight.w800,
                     letterSpacing: 2.0,
                   ),
-                  decoration: _inputDecoration('Room Code', hint: 'e.g. K7M9P2')
-                      .copyWith(counterText: ''),
+                  decoration: _inputDecoration(
+                    'Room Code',
+                    hint: 'e.g. K7M9P2',
+                  ).copyWith(counterText: ''),
                 ),
               ],
               const SizedBox(height: 10),
               Builder(
                 builder: (context) {
-                  final preview = _isJoinMode ? widget.controller.roomPreview : null;
-                  final bool hasPreview = preview != null &&
+                  final preview = _isJoinMode
+                      ? widget.controller.roomPreview
+                      : null;
+                  final bool hasPreview =
+                      preview != null &&
                       preview['found'] == true &&
                       preview['roomCode'] ==
                           _codeController.text.trim().toUpperCase();
                   final Map<String, Map<String, dynamic>> previewSeats = {};
                   if (hasPreview && preview['seats'] is List) {
-                    for (final s in (preview['seats'] as List).whereType<Map>()) {
+                    for (final s
+                        in (preview['seats'] as List).whereType<Map>()) {
                       final key = s['color'] as String?;
                       if (key != null) {
                         previewSeats[key] = Map<String, dynamic>.from(s);
@@ -338,7 +345,10 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                         children: [
                           const Text(
                             'Preferred Color',
-                            style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Colors.white70,
+                            ),
                           ),
                           const Spacer(),
                           if (_isJoinMode && hasPreview)
@@ -389,8 +399,8 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                                 color: isTaken
                                     ? Colors.white38
                                     : (selected
-                                        ? const Color(0xFF0F172A)
-                                        : Colors.white),
+                                          ? const Color(0xFF0F172A)
+                                          : Colors.white),
                               ),
                             ),
                             avatar: isTaken
@@ -399,21 +409,19 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                                     size: 13,
                                     color: Colors.white54,
                                   )
-                                : CircleAvatar(
-                                    backgroundColor: c,
-                                    radius: 6,
-                                  ),
+                                : CircleAvatar(backgroundColor: c, radius: 6),
                             selected: selected,
                             selectedColor: const Color(0xFFFBBF24),
-                            disabledColor:
-                                const Color(0xFF0F172A).withValues(alpha: 0.6),
+                            disabledColor: const Color(
+                              0xFF0F172A,
+                            ).withValues(alpha: 0.6),
                             backgroundColor: const Color(0xFF1E3A8A),
                             side: BorderSide(
                               color: isTaken
                                   ? Colors.white12
                                   : (selected
-                                      ? const Color(0xFFFBBF24)
-                                      : Colors.white24),
+                                        ? const Color(0xFFFBBF24)
+                                        : Colors.white24),
                             ),
                             onSelected: isTaken
                                 ? null
@@ -488,10 +496,15 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               InkWell(
-                onTap: () => setState(() => _showServerConfig = !_showServerConfig),
+                onTap: () =>
+                    setState(() => _showServerConfig = !_showServerConfig),
                 child: Row(
                   children: [
-                    const Icon(Icons.dns_rounded, size: 15, color: Colors.white70),
+                    const Icon(
+                      Icons.dns_rounded,
+                      size: 15,
+                      color: Colors.white70,
+                    ),
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
@@ -650,7 +663,10 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                     icon: const Icon(Icons.share_rounded, size: 16),
                     label: const Text(
                       'Invite',
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 ],
@@ -672,12 +688,14 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
             ),
           ),
         _sectionLabel('Seats & Players', Icons.groups_rounded),
-        ...ctrl.players.map((seat) => _buildSeatCard(
-              seat: seat,
-              isLobby: isLobby,
-              isHost: isHost,
-              playerName: playerName,
-            )),
+        ...ctrl.players.map(
+          (seat) => _buildSeatCard(
+            seat: seat,
+            isLobby: isLobby,
+            isHost: isHost,
+            playerName: playerName,
+          ),
+        ),
         if (isHost) ...[
           _sectionLabel('Match Rules (Host)', Icons.rule_rounded),
           _sectionCard(
@@ -740,8 +758,10 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                   ),
                   segments: const [
                     ButtonSegment(value: GameSpeed.slow, label: Text('Slow')),
-                    ButtonSegment(value: GameSpeed.normal, label: Text('Normal')),
-                    ButtonSegment(value: GameSpeed.fast, label: Text('Fast')),
+                    ButtonSegment(
+                      value: GameSpeed.normal,
+                      label: Text('Normal'),
+                    ),
                   ],
                   selected: {ctrl.gameSpeed},
                   onSelectionChanged: (s) => ctrl.setGameSpeed(s.first),
@@ -816,8 +836,8 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
     final String seatSubtitle = !seat.isActive
         ? 'Seat disabled'
         : seat.isBot
-            ? 'Bot · Open to Claim'
-            : (isYou ? 'Claimed by you' : 'Taken by ${seat.name}');
+        ? 'Bot · Open to Claim'
+        : (isYou ? 'Claimed by you' : 'Taken by ${seat.name}');
 
     return _sectionCard(
       child: Column(
@@ -866,8 +886,8 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                     color: isYou
                         ? const Color(0xFFFBBF24)
                         : isTakenByOther
-                            ? const Color(0xFF991B1B).withValues(alpha: 0.75)
-                            : Colors.white.withValues(alpha: 0.14),
+                        ? const Color(0xFF991B1B).withValues(alpha: 0.75)
+                        : Colors.white.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Row(
@@ -909,7 +929,8 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                     foregroundColor: const Color(0xFFFCD34D),
                     visualDensity: VisualDensity.compact,
                   ),
-                  onPressed: () => ctrl.takeOverOnlineBot(seat.color, playerName),
+                  onPressed: () =>
+                      ctrl.takeOverOnlineBot(seat.color, playerName),
                   child: const Text('Join Seat'),
                 ),
               ],
@@ -918,7 +939,8 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                   value: seat.isActive && seat.isBot,
                   activeThumbColor: const Color(0xFFFBBF24),
                   activeTrackColor: pColor.withValues(alpha: 0.7),
-                  onChanged: (enabled) => ctrl.setOnlineSeatBot(seat.color, enabled),
+                  onChanged: (enabled) =>
+                      ctrl.setOnlineSeatBot(seat.color, enabled),
                 ),
             ],
           ),
@@ -966,12 +988,18 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
   Widget _connectionBadge(OnlineConnectionStatus status) {
     final (String label, Color color) = switch (status) {
       OnlineConnectionStatus.connected => ('LIVE', const Color(0xFF4ADE80)),
-      OnlineConnectionStatus.connecting =>
-        ('CONNECTING', const Color(0xFFFBBF24)),
-      OnlineConnectionStatus.reconnecting =>
-        ('RECONNECTING', const Color(0xFFF59E0B)),
-      OnlineConnectionStatus.disconnected =>
-        ('OFFLINE', const Color(0xFFF87171)),
+      OnlineConnectionStatus.connecting => (
+        'CONNECTING',
+        const Color(0xFFFBBF24),
+      ),
+      OnlineConnectionStatus.reconnecting => (
+        'RECONNECTING',
+        const Color(0xFFF59E0B),
+      ),
+      OnlineConnectionStatus.disconnected => (
+        'OFFLINE',
+        const Color(0xFFF87171),
+      ),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -1011,11 +1039,7 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF2563EB),
-              Color(0xFF1E3A8A),
-              Color(0xFF172554),
-            ],
+            colors: [Color(0xFF2563EB), Color(0xFF1E3A8A), Color(0xFF172554)],
           ),
           border: Border.all(color: const Color(0xFFFCD34D), width: 2.2),
           boxShadow: [
@@ -1085,9 +1109,7 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                 constraints: BoxConstraints(maxHeight: maxContentHeight),
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                  child: isOnline
-                      ? _buildLobbyOrRoomBody()
-                      : _buildSetupBody(),
+                  child: isOnline ? _buildLobbyOrRoomBody() : _buildSetupBody(),
                 ),
               ),
             ),

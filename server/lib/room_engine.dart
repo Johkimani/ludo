@@ -15,9 +15,24 @@ class LudoRoom {
 
   final List<PlayerSeat> seats = [
     PlayerSeat(color: LudoColor.red, name: 'Red', isBot: false, isActive: true),
-    PlayerSeat(color: LudoColor.green, name: 'Green', isBot: true, isActive: true),
-    PlayerSeat(color: LudoColor.yellow, name: 'Yellow', isBot: true, isActive: true),
-    PlayerSeat(color: LudoColor.blue, name: 'Blue', isBot: true, isActive: true),
+    PlayerSeat(
+      color: LudoColor.green,
+      name: 'Green',
+      isBot: true,
+      isActive: true,
+    ),
+    PlayerSeat(
+      color: LudoColor.yellow,
+      name: 'Yellow',
+      isBot: true,
+      isActive: true,
+    ),
+    PlayerSeat(
+      color: LudoColor.blue,
+      name: 'Blue',
+      isBot: true,
+      isActive: true,
+    ),
   ];
 
   final RoomSettings settings = RoomSettings();
@@ -63,8 +78,6 @@ class LudoRoom {
         return 190;
       case GameSpeed.normal:
         return 115;
-      case GameSpeed.fast:
-        return 60;
     }
   }
 
@@ -74,8 +87,6 @@ class LudoRoom {
         return 850;
       case GameSpeed.normal:
         return 520;
-      case GameSpeed.fast:
-        return 260;
     }
   }
 
@@ -112,7 +123,8 @@ class LudoRoom {
         seat.isActive = true;
         seat.clientId = clientId;
         seat.connected = true;
-        seat.avatar = avatar ?? PlayerAvatar.defaultForColor(color, isBot: false);
+        seat.avatar =
+            avatar ?? PlayerAvatar.defaultForColor(color, isBot: false);
         if (archetype != null) {
           seat.archetype = archetype;
         }
@@ -190,7 +202,8 @@ class LudoRoom {
           target.archetype = archetype;
         }
         if (notice != null) {
-          notice = '$notice Assigned you to ${_defaultColorName(target.color)}.';
+          notice =
+              '$notice Assigned you to ${_defaultColorName(target.color)}.';
         }
         onStateChanged(this);
         return (target, notice);
@@ -231,7 +244,8 @@ class LudoRoom {
     final TokenArchetype preservedArchetype =
         current?.archetype ?? TokenArchetype.classic;
     final PlayerAvatar preservedAvatar =
-        current?.avatar ?? PlayerAvatar.defaultForColor(targetColor, isBot: false);
+        current?.avatar ??
+        PlayerAvatar.defaultForColor(targetColor, isBot: false);
     final DiceStyle preservedDice = current?.diceStyle ?? DiceStyle.classic;
 
     if (current != null && current.color != targetColor) {
@@ -247,10 +261,7 @@ class LudoRoom {
     target.isBot = false;
     target.isActive = true;
     target.connected = true;
-    target.name = _sanitizeName(
-      current?.name ?? playerName,
-      target.color,
-    );
+    target.name = _sanitizeName(current?.name ?? playerName, target.color);
     target.archetype = preservedArchetype;
     target.avatar = preservedAvatar;
     target.diceStyle = preservedDice;
@@ -259,7 +270,11 @@ class LudoRoom {
     return null;
   }
 
-  String? takeOverBot(String clientId, LudoColor targetColor, String playerName) {
+  String? takeOverBot(
+    String clientId,
+    LudoColor targetColor,
+    String playerName,
+  ) {
     touch();
     if (seatForClient(clientId) != null) {
       return 'You already occupy a seat in this room.';
@@ -332,11 +347,7 @@ class LudoRoom {
     return null;
   }
 
-  String? setAvatar(
-    String clientId,
-    LudoColor color,
-    PlayerAvatar avatar,
-  ) {
+  String? setAvatar(String clientId, LudoColor color, PlayerAvatar avatar) {
     touch();
     final PlayerSeat seat = seatForColor(color);
     final bool isHost = clientId == hostClientId;
@@ -348,10 +359,7 @@ class LudoRoom {
     return null;
   }
 
-  String? setDiceStyle(
-    String clientId,
-    DiceStyle diceStyle,
-  ) {
+  String? setDiceStyle(String clientId, DiceStyle diceStyle) {
     touch();
     if (clientId != hostClientId) {
       return 'Only the host can change the match dice theme.';
@@ -416,8 +424,9 @@ class LudoRoom {
           seat.isActive = true;
           seat.isBot = true;
         } else if (mode == 'off') {
-          final int activeOthers =
-              seats.where((s) => s.color != color && s.isActive).length;
+          final int activeOthers = seats
+              .where((s) => s.color != color && s.isActive)
+              .length;
           if (activeOthers >= 2) {
             seat.isActive = false;
             seat.isBot = false;
@@ -750,7 +759,9 @@ class LudoRoom {
 
     if (movable.length == 1) {
       _botTimer = Timer(Duration(milliseconds: (botDelayMs * 0.6).round()), () {
-        if (phase != RoomPhase.playing || isGameOver || _isAnimatingMove) return;
+        if (phase != RoomPhase.playing || isGameOver || _isAnimatingMove) {
+          return;
+        }
         moveToken(
           tokenId: movable.first.id,
           clientId: currentPlayer.clientId,
@@ -885,8 +896,9 @@ class LudoRoom {
       if (!seat.isActive || seat.color == movedToken.color) continue;
       for (final enemyToken in seat.tokens) {
         if (!BoardMath.canTokenBeCaptured(enemyToken)) continue;
-        final int? enemyTrackIndex =
-            BoardMath.outerTrackIndexForToken(enemyToken);
+        final int? enemyTrackIndex = BoardMath.outerTrackIndexForToken(
+          enemyToken,
+        );
         if (enemyTrackIndex == targetTrackIndex) {
           enemyToken.stepIndex = -1;
           capturedAny = true;
@@ -903,7 +915,7 @@ class LudoRoom {
 
     final int targetTrackIndex =
         (BoardMath.startOffsetFor(token.color) + nextStep) %
-            BoardMath.outerTrack.length;
+        BoardMath.outerTrack.length;
     if (BoardMath.isSafeOuterTrackIndex(targetTrackIndex)) return false;
 
     for (final seat in seats) {
@@ -918,33 +930,15 @@ class LudoRoom {
   }
 
   TokenState _pickBotToken(List<TokenState> movable) {
-    switch (settings.botDifficulty) {
-      case BotDifficulty.beginner:
-        return _pickBeginnerToken(movable);
-      case BotDifficulty.medium:
-        return _pickScoredToken(movable, isHard: false);
-      case BotDifficulty.hard:
-        return _pickScoredToken(movable, isHard: true);
-    }
+    return _pickScoredToken(movable, difficulty: settings.botDifficulty);
   }
 
-  TokenState _pickBeginnerToken(List<TokenState> movable) {
-    for (final token in movable) {
-      final int? steps = bestStepsForToken(token);
-      if (steps != null && _wouldCaptureEnemyWithSteps(token, steps)) {
-        return token;
-      }
-    }
-    final List<TokenState> onBoard =
-        movable.where((t) => !t.isInYard).toList();
-    if (onBoard.isNotEmpty) {
-      onBoard.sort((a, b) => b.stepIndex.compareTo(a.stepIndex));
-      return onBoard.first;
-    }
-    return movable.first;
-  }
-
-  TokenState _pickScoredToken(List<TokenState> movable, {required bool isHard}) {
+  TokenState _pickScoredToken(
+    List<TokenState> movable, {
+    required BotDifficulty difficulty,
+  }) {
+    final bool isExpert = difficulty == BotDifficulty.expert;
+    final bool isHardOrExpert = difficulty != BotDifficulty.medium;
     final int activeTokens = currentPlayer.tokens
         .where((t) => !t.isInYard && !t.isFinished)
         .length;
@@ -959,53 +953,115 @@ class LudoRoom {
       final int nextStep = leavesYard ? 0 : token.stepIndex + rolled;
 
       if (_wouldCaptureEnemyWithSteps(token, rolled)) {
-        score += isHard ? 140 : 105;
+        score += switch (difficulty) {
+          BotDifficulty.medium => 105,
+          BotDifficulty.hard => 140,
+          BotDifficulty.expert => 175,
+        };
         if (!(_hasCapturedOpponent[token.color] ?? false) &&
             settings.requireCaptureBeforeHome) {
-          score += 45;
+          score += isExpert ? 70 : 45;
         }
       }
 
       if (nextStep == 56) {
-        score += isHard ? 120 : 95;
+        score += switch (difficulty) {
+          BotDifficulty.medium => 95,
+          BotDifficulty.hard => 120,
+          BotDifficulty.expert => 145,
+        };
         if (settings.bonusRollOnHomeEntry) {
-          score += 25;
+          score += isExpert ? 35 : 25;
         }
       }
 
       if (leavesYard) {
         if (activeTokens == 0) {
-          score += isHard ? 95 : 75;
+          score += switch (difficulty) {
+            BotDifficulty.medium => 75,
+            BotDifficulty.hard => 95,
+            BotDifficulty.expert => 110,
+          };
         } else if (activeTokens < 3) {
-          score += isHard ? 72 : 42;
+          score += switch (difficulty) {
+            BotDifficulty.medium => 42,
+            BotDifficulty.hard => 72,
+            BotDifficulty.expert => 88,
+          };
         } else {
-          score += isHard ? 35 : 12;
+          score += switch (difficulty) {
+            BotDifficulty.medium => 12,
+            BotDifficulty.hard => 35,
+            BotDifficulty.expert => 55,
+          };
         }
       } else {
-        score += nextStep * (isHard ? 1.15 : 0.9);
+        score +=
+            nextStep *
+            switch (difficulty) {
+              BotDifficulty.medium => 0.9,
+              BotDifficulty.hard => 1.15,
+              BotDifficulty.expert => 1.3,
+            };
         if (nextStep > 50) {
-          score += isHard ? 55 : 40;
+          score += switch (difficulty) {
+            BotDifficulty.medium => 40,
+            BotDifficulty.hard => 55,
+            BotDifficulty.expert => 75,
+          };
         }
       }
 
       if (nextStep <= 50) {
         final int targetTrackIndex =
             (BoardMath.startOffsetFor(token.color) + nextStep) %
-                BoardMath.outerTrack.length;
+            BoardMath.outerTrack.length;
         if (BoardMath.isSafeOuterTrackIndex(targetTrackIndex)) {
-          score += isHard ? 45 : 25;
+          score += switch (difficulty) {
+            BotDifficulty.medium => 25,
+            BotDifficulty.hard => 45,
+            BotDifficulty.expert => 60,
+          };
         } else {
           final int threatCount = _countThreatsToTrackIndex(
             targetTrackIndex,
             movingColor: token.color,
           );
           if (threatCount > 0) {
-            score -= threatCount * (isHard ? 65 : 32);
+            score -=
+                threatCount *
+                switch (difficulty) {
+                  BotDifficulty.medium => 32,
+                  BotDifficulty.hard => 65,
+                  BotDifficulty.expert => 105,
+                };
+          }
+        }
+
+        if (isExpert) {
+          score +=
+              _countOwnTokensAtTrackIndex(
+                targetTrackIndex,
+                movingColor: token.color,
+                excluding: token,
+              ) *
+              45;
+          if (!token.isInYard && token.stepIndex <= 50) {
+            final int? currentTrack = BoardMath.outerTrackIndexForToken(token);
+            if (currentTrack != null &&
+                _countOwnTokensAtTrackIndex(
+                      currentTrack,
+                      movingColor: token.color,
+                      excluding: token,
+                    ) >
+                    0) {
+              score -= 40;
+            }
           }
         }
       }
 
-      if (isHard && !token.isInYard && token.stepIndex <= 50) {
+      if (isHardOrExpert && !token.isInYard && token.stepIndex <= 50) {
         final int? currentTrack = BoardMath.outerTrackIndexForToken(token);
         if (currentTrack != null &&
             !BoardMath.isSafeOuterTrackIndex(currentTrack)) {
@@ -1014,12 +1070,12 @@ class LudoRoom {
             movingColor: token.color,
           );
           if (currentThreats > 0) {
-            score += currentThreats * 35;
+            score += currentThreats * (isExpert ? 65 : 35);
           }
         }
       }
 
-      score += _rng.nextDouble() * 2.5;
+      score += _rng.nextDouble() * (isExpert ? 0.75 : 2.5);
       if (score > bestScore) {
         bestScore = score;
         bestToken = token;
@@ -1027,6 +1083,29 @@ class LudoRoom {
     }
 
     return bestToken;
+  }
+
+  int _countOwnTokensAtTrackIndex(
+    int targetTrackIndex, {
+    required LudoColor movingColor,
+    TokenState? excluding,
+  }) {
+    int ownTokens = 0;
+    for (final seat in seats) {
+      if (!seat.isActive || seat.color != movingColor) continue;
+      for (final own in seat.tokens) {
+        if (identical(own, excluding) ||
+            own.isInYard ||
+            own.isFinished ||
+            own.stepIndex > 50) {
+          continue;
+        }
+        if (BoardMath.outerTrackIndexForToken(own) == targetTrackIndex) {
+          ownTokens++;
+        }
+      }
+    }
+    return ownTokens;
   }
 
   int _countThreatsToTrackIndex(
@@ -1061,14 +1140,16 @@ class LudoRoom {
       'found': true,
       'phase': phase.name,
       'seats': seats
-          .map((s) => {
-                'color': s.color.name,
-                'taken': s.clientId != null,
-                'occupantName': s.name,
-                'isBot': s.isBot,
-                'isActive': s.isActive,
-                'avatar': s.avatar.name,
-              })
+          .map(
+            (s) => {
+              'color': s.color.name,
+              'taken': s.clientId != null,
+              'occupantName': s.name,
+              'isBot': s.isBot,
+              'isActive': s.isActive,
+              'avatar': s.avatar.name,
+            },
+          )
           .toList(),
     };
   }

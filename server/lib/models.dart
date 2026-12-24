@@ -97,12 +97,14 @@ enum PlayerAvatar {
 }
 
 enum BotDifficulty {
-  beginner,
   medium,
-  hard;
+  hard,
+  expert;
 
   static BotDifficulty? tryParse(String? raw) {
     if (raw == null) return null;
+    // Legacy clients may still send beginner; use Medium for them.
+    if (raw == 'beginner') return BotDifficulty.medium;
     for (final value in BotDifficulty.values) {
       if (value.name == raw) return value;
     }
@@ -112,11 +114,12 @@ enum BotDifficulty {
 
 enum GameSpeed {
   slow,
-  normal,
-  fast;
+  normal;
 
   static GameSpeed? tryParse(String? raw) {
     if (raw == null) return null;
+    // Legacy clients may still send fast; use Normal for them.
+    if (raw == 'fast') return GameSpeed.normal;
     for (final value in GameSpeed.values) {
       if (value.name == raw) return value;
     }
@@ -124,11 +127,7 @@ enum GameSpeed {
   }
 }
 
-enum RoomPhase {
-  lobby,
-  playing,
-  finished,
-}
+enum RoomPhase { lobby, playing, finished }
 
 class TokenState {
   final LudoColor color;
@@ -147,10 +146,10 @@ class TokenState {
   bool get isFinished => stepIndex >= 56;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'stepIndex': stepIndex,
-        'archetype': archetype.name,
-      };
+    'id': id,
+    'stepIndex': stepIndex,
+    'archetype': archetype.name,
+  };
 }
 
 class PlayerSeat {
@@ -173,11 +172,11 @@ class PlayerSeat {
     this.connected = false,
     PlayerAvatar? avatar,
     this.diceStyle = DiceStyle.classic,
-  })  : avatar = avatar ?? PlayerAvatar.defaultForColor(color, isBot: isBot),
-        tokens = List.generate(
-          4,
-          (index) => TokenState(id: index, color: color),
-        );
+  }) : avatar = avatar ?? PlayerAvatar.defaultForColor(color, isBot: isBot),
+       tokens = List.generate(
+         4,
+         (index) => TokenState(id: index, color: color),
+       );
 
   bool get isHuman => !isBot && isActive && clientId != null;
   bool get hasWon => isActive && tokens.every((t) => t.isFinished);
@@ -192,17 +191,17 @@ class PlayerSeat {
   }
 
   Map<String, dynamic> toJson() => {
-        'color': color.name,
-        'name': name,
-        'isBot': isBot,
-        'isActive': isActive,
-        'clientId': clientId,
-        'connected': connected,
-        'archetype': archetype.name,
-        'avatar': avatar.name,
-        'diceStyle': diceStyle.name,
-        'tokens': tokens.map((t) => t.toJson()).toList(),
-      };
+    'color': color.name,
+    'name': name,
+    'isBot': isBot,
+    'isActive': isActive,
+    'clientId': clientId,
+    'connected': connected,
+    'archetype': archetype.name,
+    'avatar': avatar.name,
+    'diceStyle': diceStyle.name,
+    'tokens': tokens.map((t) => t.toJson()).toList(),
+  };
 }
 
 class CaptureBurst {
@@ -221,12 +220,12 @@ class CaptureBurst {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'attackerColor': attackerColor.name,
-        'archetype': archetype.name,
-        'row': row,
-        'col': col,
-      };
+    'id': id,
+    'attackerColor': attackerColor.name,
+    'archetype': archetype.name,
+    'row': row,
+    'col': col,
+  };
 }
 
 class RoomSettings {
@@ -247,11 +246,11 @@ class RoomSettings {
   });
 
   Map<String, dynamic> toJson() => {
-        'useDoubleDice': useDoubleDice,
-        'requireCaptureBeforeHome': requireCaptureBeforeHome,
-        'bonusRollOnHomeEntry': bonusRollOnHomeEntry,
-        'botDifficulty': botDifficulty.name,
-        'gameSpeed': gameSpeed.name,
-        'diceStyle': diceStyle.name,
-      };
+    'useDoubleDice': useDoubleDice,
+    'requireCaptureBeforeHome': requireCaptureBeforeHome,
+    'bonusRollOnHomeEntry': bonusRollOnHomeEntry,
+    'botDifficulty': botDifficulty.name,
+    'gameSpeed': gameSpeed.name,
+    'diceStyle': diceStyle.name,
+  };
 }

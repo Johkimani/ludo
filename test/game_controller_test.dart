@@ -128,19 +128,38 @@ void main() {
       expect(controller.bonusRollOnHomeEntry, isTrue);
     });
 
-    test(
-      'bot difficulty can be switched between beginner, medium, and hard',
-      () {
-        final GameController controller = GameController();
-        expect(controller.botDifficulty, BotDifficulty.medium);
+    test('bot difficulty can be switched between medium, hard, and expert', () {
+      final GameController controller = GameController();
+      addTearDown(controller.dispose);
+      expect(controller.botDifficulty, BotDifficulty.medium);
+      expect(BotDifficulty.values.map((d) => d.name), [
+        'medium',
+        'hard',
+        'expert',
+      ]);
 
-        controller.setBotDifficulty(BotDifficulty.beginner);
-        expect(controller.botDifficulty, BotDifficulty.beginner);
+      controller.setBotDifficulty(BotDifficulty.hard);
+      expect(controller.botDifficulty, BotDifficulty.hard);
 
-        controller.setBotDifficulty(BotDifficulty.hard);
-        expect(controller.botDifficulty, BotDifficulty.hard);
-      },
-    );
+      controller.setBotDifficulty(BotDifficulty.expert);
+      expect(controller.botDifficulty, BotDifficulty.expert);
+    });
+
+    test('only slow and normal game speeds are available', () {
+      final GameController controller = GameController();
+      addTearDown(controller.dispose);
+      expect(GameSpeed.values.map((s) => s.name), ['slow', 'normal']);
+
+      controller.setGameSpeed(GameSpeed.slow);
+      expect(controller.gameSpeed, GameSpeed.slow);
+      expect(controller.stepDurationMs, 190);
+      expect(controller.botDelayMs, 850);
+
+      controller.setGameSpeed(GameSpeed.normal);
+      expect(controller.gameSpeed, GameSpeed.normal);
+      expect(controller.stepDurationMs, 115);
+      expect(controller.botDelayMs, 520);
+    });
 
     test('setEditingSettings pauses and resumes cleanly without crashing', () {
       final GameController controller = GameController();
@@ -156,33 +175,35 @@ void main() {
       () async {
         // Single-die mode: roll 6 (nextInt=5 -> +1=6), move token out of yard, keep turn!
         final singleCtrl = GameController(rng: _FixedRandom([5, 0]));
-        singleCtrl.setGameSpeed(GameSpeed.fast);
+        singleCtrl.setGameSpeed(GameSpeed.normal);
         singleCtrl.rollDice();
         singleCtrl.selectToken(singleCtrl.validTokensForCurrentTurn.first);
-        await Future<void>.delayed(const Duration(milliseconds: 120));
+        await Future<void>.delayed(const Duration(milliseconds: 250));
 
         expect(singleCtrl.currentPlayer.color, LudoColor.red);
         expect(singleCtrl.hasRolledThisTurn, isFalse);
         expect(singleCtrl.players.first.tokens.first.stepIndex, 0);
 
-        // Next roll is 1 (nextInt=0 -> +1=1): 1 token on board -> auto-moves after 156ms + 60ms.
+        // Next roll is 1 (nextInt=0 -> +1=1): 1 token on board -> auto-moves
+        // after the normal post-roll delay.
         singleCtrl.rollDice();
-        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await Future<void>.delayed(const Duration(milliseconds: 500));
         expect(singleCtrl.currentPlayer.color, LudoColor.green);
         singleCtrl.dispose();
 
         // Double-dice mode: roll 6 & 1 (not doubles) -> move with 6, then 1 -> turn passes!
         final doubleCtrl = GameController(rng: _FixedRandom([5, 0]));
-        doubleCtrl.setGameSpeed(GameSpeed.fast);
+        doubleCtrl.setGameSpeed(GameSpeed.normal);
         doubleCtrl.setUseDoubleDice(true);
         doubleCtrl.rollDice();
         doubleCtrl.selectToken(doubleCtrl.validTokensForCurrentTurn.first);
-        await Future<void>.delayed(const Duration(milliseconds: 320));
+        // Six normal-speed steps take just over half a second to animate.
+        await Future<void>.delayed(const Duration(milliseconds: 800));
         if (doubleCtrl.hasRolledThisTurn &&
             doubleCtrl.remainingDice.isNotEmpty) {
           doubleCtrl.selectToken(doubleCtrl.validTokensForCurrentTurn.first);
         }
-        await Future<void>.delayed(const Duration(milliseconds: 320));
+        await Future<void>.delayed(const Duration(milliseconds: 500));
         expect(doubleCtrl.currentPlayer.color, LudoColor.green);
         doubleCtrl.dispose();
       },

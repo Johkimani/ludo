@@ -11,9 +11,9 @@ import 'package:ludo_game/services/client_identity.dart';
 import 'package:ludo_game/services/multiplayer_client.dart';
 import 'package:ludo_game/utils/local_prefs.dart';
 
-enum BotDifficulty { beginner, medium, hard }
+enum BotDifficulty { medium, hard, expert }
 
-enum GameSpeed { slow, normal, fast }
+enum GameSpeed { slow, normal }
 
 class GameController extends ChangeNotifier {
   final Random _rng;
@@ -152,7 +152,8 @@ class GameController extends ChangeNotifier {
   String? get onlineError => _onlineError;
   String? get onlineNotice => _onlineNotice;
   Map<String, dynamic>? get roomPreview => _roomPreview;
-  Stream<Map<String, dynamic>>? get onCallEvent => _multiplayerClient?.onCallEvent;
+  Stream<Map<String, dynamic>>? get onCallEvent =>
+      _multiplayerClient?.onCallEvent;
   void sendMultiplayerMessage(Map<String, dynamic> message) {
     _multiplayerClient?.send(message);
   }
@@ -513,6 +514,8 @@ class GameController extends ChangeNotifier {
   }
 
   static BotDifficulty _parseBotDifficulty(String? raw) {
+    // Legacy beginner rooms/settings now use Medium.
+    if (raw == 'beginner') return BotDifficulty.medium;
     for (final d in BotDifficulty.values) {
       if (d.name == raw) return d;
     }
@@ -520,6 +523,8 @@ class GameController extends ChangeNotifier {
   }
 
   static GameSpeed _parseGameSpeed(String? raw) {
+    // Legacy fast rooms/settings now use Normal.
+    if (raw == 'fast') return GameSpeed.normal;
     for (final s in GameSpeed.values) {
       if (s.name == raw) return s;
     }
@@ -560,8 +565,6 @@ class GameController extends ChangeNotifier {
         return 190;
       case GameSpeed.normal:
         return 115;
-      case GameSpeed.fast:
-        return 60;
     }
   }
 
@@ -571,8 +574,6 @@ class GameController extends ChangeNotifier {
         return 850;
       case GameSpeed.normal:
         return 520;
-      case GameSpeed.fast:
-        return 260;
     }
   }
 
@@ -1047,34 +1048,15 @@ class GameController extends ChangeNotifier {
   }
 
   LudoToken _pickBotToken(List<LudoToken> movable) {
-    switch (_botDifficulty) {
-      case BotDifficulty.beginner:
-        return _pickBeginnerToken(movable);
-      case BotDifficulty.medium:
-        return _pickScoredToken(movable, isHard: false);
-      case BotDifficulty.hard:
-        return _pickScoredToken(movable, isHard: true);
-    }
+    return _pickScoredToken(movable, difficulty: _botDifficulty);
   }
 
-  LudoToken _pickBeginnerToken(List<LudoToken> movable) {
-    for (final token in movable) {
-      final int? steps = bestStepsForToken(token);
-      if (steps != null && _wouldCaptureEnemyWithSteps(token, steps)) {
-        return token;
-      }
-    }
-
-    final List<LudoToken> onBoard = movable.where((t) => !t.isInYard).toList();
-    if (onBoard.isNotEmpty) {
-      onBoard.sort((a, b) => b.stepIndex.compareTo(a.stepIndex));
-      return onBoard.first;
-    }
-
-    return movable.first;
-  }
-
-  LudoToken _pickScoredToken(List<LudoToken> movable, {required bool isHard}) {
+  LudoToken _pickScoredToken(
+    List<LudoToken> movable, {
+    required BotDifficulty difficulty,
+  }) {
+    final bool isExpert = difficulty == BotDifficulty.expert;
+    final bool isHardOrExpert = difficulty != BotDifficulty.medium;
     final int activeTokens = currentPlayer.tokens
         .where((t) => !t.isInYard && !t.isFinished)
         .length;
@@ -1089,31 +1071,61 @@ class GameController extends ChangeNotifier {
       final int nextStep = leavesYard ? 0 : token.stepIndex + rolled;
 
       if (_wouldCaptureEnemyWithSteps(token, rolled)) {
-        score += isHard ? 140 : 105;
+        score += switch (difficulty) {
+          BotDifficulty.medium => 105,
+          BotDifficulty.hard => 140,
+          BotDifficulty.expert => 175,
+        };
         if (!hasPlayerCaptured(token.color) && _requireCaptureBeforeHome) {
-          score += 45;
+          score += isExpert ? 70 : 45;
         }
       }
 
       if (nextStep == 56) {
-        score += isHard ? 120 : 95;
+        score += switch (difficulty) {
+          BotDifficulty.medium => 95,
+          BotDifficulty.hard => 120,
+          BotDifficulty.expert => 145,
+        };
         if (_bonusRollOnHomeEntry) {
-          score += 25;
+          score += isExpert ? 35 : 25;
         }
       }
 
       if (leavesYard) {
         if (activeTokens == 0) {
-          score += isHard ? 95 : 75;
+          score += switch (difficulty) {
+            BotDifficulty.medium => 75,
+            BotDifficulty.hard => 95,
+            BotDifficulty.expert => 110,
+          };
         } else if (activeTokens < 3) {
-          score += isHard ? 72 : 42;
+          score += switch (difficulty) {
+            BotDifficulty.medium => 42,
+            BotDifficulty.hard => 72,
+            BotDifficulty.expert => 88,
+          };
         } else {
-          score += isHard ? 35 : 12;
+          score += switch (difficulty) {
+            BotDifficulty.medium => 12,
+            BotDifficulty.hard => 35,
+            BotDifficulty.expert => 55,
+          };
         }
       } else {
-        score += nextStep * (isHard ? 1.15 : 0.9);
+        score +=
+            nextStep *
+            switch (difficulty) {
+              BotDifficulty.medium => 0.9,
+              BotDifficulty.hard => 1.15,
+              BotDifficulty.expert => 1.3,
+            };
         if (nextStep > 50) {
-          score += isHard ? 55 : 40;
+          score += switch (difficulty) {
+            BotDifficulty.medium => 40,
+            BotDifficulty.hard => 55,
+            BotDifficulty.expert => 75,
+          };
         }
       }
 
@@ -1122,19 +1134,53 @@ class GameController extends ChangeNotifier {
             (BoardCoordinates.startOffsetFor(token.color) + nextStep) %
             BoardCoordinates.outerTrack.length;
         if (BoardCoordinates.isSafeOuterTrackIndex(targetTrackIndex)) {
-          score += isHard ? 45 : 25;
+          score += switch (difficulty) {
+            BotDifficulty.medium => 25,
+            BotDifficulty.hard => 45,
+            BotDifficulty.expert => 60,
+          };
         } else {
           final int threatCount = _countThreatsToTrackIndex(
             targetTrackIndex,
             movingColor: token.color,
           );
           if (threatCount > 0) {
-            score -= threatCount * (isHard ? 65 : 32);
+            score -=
+                threatCount *
+                switch (difficulty) {
+                  BotDifficulty.medium => 32,
+                  BotDifficulty.hard => 65,
+                  BotDifficulty.expert => 105,
+                };
+          }
+        }
+
+        if (isExpert) {
+          score +=
+              _countOwnTokensAtTrackIndex(
+                targetTrackIndex,
+                movingColor: token.color,
+                excluding: token,
+              ) *
+              45;
+          if (!token.isInYard && token.stepIndex <= 50) {
+            final int? currentTrack = BoardCoordinates.outerTrackIndexForToken(
+              token,
+            );
+            if (currentTrack != null &&
+                _countOwnTokensAtTrackIndex(
+                      currentTrack,
+                      movingColor: token.color,
+                      excluding: token,
+                    ) >
+                    0) {
+              score -= 40;
+            }
           }
         }
       }
 
-      if (isHard && !token.isInYard && token.stepIndex <= 50) {
+      if (isHardOrExpert && !token.isInYard && token.stepIndex <= 50) {
         final int? currentTrack = BoardCoordinates.outerTrackIndexForToken(
           token,
         );
@@ -1145,12 +1191,12 @@ class GameController extends ChangeNotifier {
             movingColor: token.color,
           );
           if (currentThreats > 0) {
-            score += currentThreats * 35;
+            score += currentThreats * (isExpert ? 65 : 35);
           }
         }
       }
 
-      score += _rng.nextDouble() * 2.5;
+      score += _rng.nextDouble() * (isExpert ? 0.75 : 2.5);
 
       if (score > bestScore) {
         bestScore = score;
@@ -1159,6 +1205,29 @@ class GameController extends ChangeNotifier {
     }
 
     return bestToken;
+  }
+
+  int _countOwnTokensAtTrackIndex(
+    int targetTrackIndex, {
+    required LudoColor movingColor,
+    LudoToken? excluding,
+  }) {
+    int ownTokens = 0;
+    for (final player in players) {
+      if (player.color != movingColor) continue;
+      for (final own in player.tokens) {
+        if (identical(own, excluding) ||
+            own.isInYard ||
+            own.isFinished ||
+            own.stepIndex > 50) {
+          continue;
+        }
+        if (BoardCoordinates.outerTrackIndexForToken(own) == targetTrackIndex) {
+          ownTokens++;
+        }
+      }
+    }
+    return ownTokens;
   }
 
   int _countThreatsToTrackIndex(

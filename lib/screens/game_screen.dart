@@ -464,16 +464,16 @@ class _GameScreenState extends State<GameScreen>
                                     ),
                                     segments: const [
                                       ButtonSegment(
-                                        value: BotDifficulty.beginner,
-                                        label: Text('Beginner'),
-                                      ),
-                                      ButtonSegment(
                                         value: BotDifficulty.medium,
                                         label: Text('Medium'),
                                       ),
                                       ButtonSegment(
                                         value: BotDifficulty.hard,
                                         label: Text('Hard'),
+                                      ),
+                                      ButtonSegment(
+                                        value: BotDifficulty.expert,
+                                        label: Text('Expert'),
                                       ),
                                     ],
                                     selected: {_controller.botDifficulty},
@@ -506,10 +506,6 @@ class _GameScreenState extends State<GameScreen>
                                       ButtonSegment(
                                         value: GameSpeed.normal,
                                         label: Text('Normal'),
-                                      ),
-                                      ButtonSegment(
-                                        value: GameSpeed.fast,
-                                        label: Text('Fast'),
                                       ),
                                     ],
                                     selected: {_controller.gameSpeed},
