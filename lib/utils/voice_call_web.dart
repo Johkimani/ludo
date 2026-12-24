@@ -14,7 +14,9 @@ class VoiceCall {
   static bool _speaking = false;
   static double _level = 0.0;
   static bool _connected = false;
+  static bool _turnAvailable = false;
   static List<String> _peers = const [];
+  static List<String> _peerStatuses = const [];
 
   static JSObject? get _api {
     final JSAny? value = web.window.getProperty('ludoVoice'.toJS);
@@ -49,12 +51,20 @@ class VoiceCall {
             _muted = decoded['muted'] == true;
             _speaking = decoded['speaking'] == true;
             _connected = decoded['connected'] == true;
+            _turnAvailable = decoded['turnAvailable'] == true;
             final level = decoded['level'];
             if (level is num) _level = level.toDouble();
             final peers = decoded['peers'];
             if (peers is List) {
               _peers = peers
                   .map((e) => e is Map ? '${e['id']}' : '$e')
+                  .toList();
+              _peerStatuses = peers
+                  .whereType<Map>()
+                  .map(
+                    (e) =>
+                        'PC ${e['state'] ?? 'new'}, ICE ${e['iceState'] ?? 'new'}, signaling ${e['signalingState'] ?? 'stable'}',
+                  )
                   .toList();
             }
           }
@@ -72,7 +82,9 @@ class VoiceCall {
   static bool get speaking => _speaking;
   static double get level => _level;
   static bool get connected => _connected;
+  static bool get turnAvailable => _turnAvailable;
   static List<String> get peers => _peers;
+  static String get peerStatusSummary => _peerStatuses.join('; ');
 
   static void setSend(void Function(Map<String, dynamic> message) send) {
     _ensureInit();

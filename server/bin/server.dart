@@ -20,10 +20,10 @@ class _WebSocketClientConnection implements ClientConnection {
 }
 
 Future<void> main(List<String> args) async {
-  final int port =
-      int.tryParse(Platform.environment['PORT'] ?? '') ?? 8080;
+  final int port = int.tryParse(Platform.environment['PORT'] ?? '') ?? 8080;
   final Directory? publicDir = _resolvePublicDirectory();
   final RoomManager manager = RoomManager();
+  final Map<String, List<DateTime>> turnRequestsByIp = {};
   int nextConnId = 1;
 
   final Timer cleanupTimer = Timer.periodic(
@@ -62,12 +62,24 @@ Future<void> main(List<String> args) async {
     if (path == '/health') {
       request.response.statusCode = HttpStatus.ok;
       request.response.headers.contentType = ContentType.json;
-      request.response.write(jsonEncode({
-        'ok': true,
-        'rooms': manager.roomCount,
-        'connections': manager.connectionCount,
-      }));
+      request.response.write(
+        jsonEncode({
+          'ok': true,
+          'rooms': manager.roomCount,
+          'connections': manager.connectionCount,
+        }),
+      );
       await request.response.close();
+      continue;
+    }
+
+    if (path == '/turn-credentials') {
+      if (request.method != 'GET') {
+        request.response.statusCode = HttpStatus.methodNotAllowed;
+        await request.response.close();
+        continue;
+      }
+      await _serveTurnCredentials(request, turnRequestsByIp);
       continue;
     }
 
@@ -99,6 +111,88 @@ Future<void> main(List<String> args) async {
       );
       await request.response.close();
     }
+  }
+}
+
+Future<void> _serveTurnCredentials(
+  HttpRequest request,
+  Map<String, List<DateTime>> requestsByIp,
+) async {
+  final HttpResponse response = request.response;
+  response.headers.contentType = ContentType.json;
+  response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
+
+  final String? keyId = Platform.environment['CF_TURN_KEY_ID'];
+  final String? keySecret = Platform.environment['CF_TURN_KEY_SECRET'];
+  if (keyId == null ||
+      keyId.trim().isEmpty ||
+      keySecret == null ||
+      keySecret.trim().isEmpty) {
+    response.statusCode = HttpStatus.serviceUnavailable;
+    response.write(jsonEncode({'error': 'TURN is not configured.'}));
+    await response.close();
+    return;
+  }
+
+  final String forwarded = request.headers.value('x-forwarded-for') ?? '';
+  final String clientIp = forwarded.split(',').first.trim().isNotEmpty
+      ? forwarded.split(',').first.trim()
+      : request.connectionInfo?.remoteAddress.address ?? 'unknown';
+  final DateTime now = DateTime.now().toUtc();
+  final List<DateTime> recent = (requestsByIp[clientIp] ?? <DateTime>[])
+      .where((time) => now.difference(time) < const Duration(minutes: 1))
+      .toList();
+  if (recent.length >= 8) {
+    response.statusCode = HttpStatus.tooManyRequests;
+    response.write(
+      jsonEncode({
+        'error': 'Please wait before requesting call credentials again.',
+      }),
+    );
+    await response.close();
+    return;
+  }
+  recent.add(now);
+  requestsByIp[clientIp] = recent;
+
+  final HttpClient client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 8);
+  try {
+    final Uri uri = Uri.https(
+      'rtc.live.cloudflare.com',
+      '/v1/turn/keys/${Uri.encodeComponent(keyId.trim())}/credentials/generate-ice-servers',
+    );
+    final HttpClientRequest upstream = await client.postUrl(uri);
+    upstream.headers.set(
+      HttpHeaders.authorizationHeader,
+      'Bearer ${keySecret.trim()}',
+    );
+    upstream.headers.contentType = ContentType.json;
+    upstream.write(jsonEncode({'ttl': 14400}));
+    final HttpClientResponse upstreamResponse = await upstream.close().timeout(
+      const Duration(seconds: 12),
+    );
+    final String body = await utf8.decoder.bind(upstreamResponse).join();
+    if (upstreamResponse.statusCode < 200 ||
+        upstreamResponse.statusCode >= 300) {
+      stdout.writeln(
+        'Cloudflare TURN credential request failed: ${upstreamResponse.statusCode}',
+      );
+      response.statusCode = HttpStatus.badGateway;
+      response.write(
+        jsonEncode({'error': 'Unable to obtain TURN credentials.'}),
+      );
+    } else {
+      response.statusCode = HttpStatus.ok;
+      response.write(body);
+    }
+  } catch (error) {
+    stdout.writeln('Cloudflare TURN credential request failed: $error');
+    response.statusCode = HttpStatus.badGateway;
+    response.write(jsonEncode({'error': 'Unable to obtain TURN credentials.'}));
+  } finally {
+    client.close(force: true);
+    await response.close();
   }
 }
 
@@ -135,8 +229,9 @@ Future<void> _serveStatic(HttpRequest request, Directory publicDir) async {
 
   // Prevent directory traversal.
   final normalized = Uri(path: relPath).normalizePath().path;
-  final String sanitized =
-      normalized.startsWith('/') ? normalized.substring(1) : normalized;
+  final String sanitized = normalized.startsWith('/')
+      ? normalized.substring(1)
+      : normalized;
   if (sanitized.contains('..')) {
     request.response.statusCode = HttpStatus.forbidden;
     await request.response.close();

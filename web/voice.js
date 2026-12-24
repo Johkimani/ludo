@@ -12,9 +12,11 @@
     levelTimer: null,
     level: 0,
     speaking: false,
+    rtcConfig: null,
+    turnAvailable: false,
   };
 
-  const rtcConfig = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+  const fallbackRtcConfig = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 
   function emit() {
     const detail = {
@@ -23,9 +25,12 @@
       peers: Array.from(state.peers.entries()).map(([id, entry]) => ({
         id,
         state: entry.pc.connectionState || 'new',
+        iceState: entry.pc.iceConnectionState || 'new',
+        signalingState: entry.pc.signalingState || 'stable',
       })),
       connected: Array.from(state.peers.values()).some(entry => entry.pc.connectionState === 'connected'),
       audioEnabled: !!state.localStream,
+      turnAvailable: state.turnAvailable,
       level: state.level,
       speaking: state.speaking,
     };
@@ -168,8 +173,29 @@
     }, 2500);
   }
 
+  async function loadRtcConfig() {
+    state.turnAvailable = false;
+    try {
+      const response = await fetch('/turn-credentials', { cache: 'no-store' });
+      if (!response.ok) throw new Error(`TURN credentials unavailable (${response.status})`);
+      const config = await response.json();
+      if (!Array.isArray(config.iceServers) || config.iceServers.length === 0) {
+        throw new Error('TURN credential response has no ICE servers');
+      }
+      state.rtcConfig = { iceServers: config.iceServers };
+      state.turnAvailable = config.iceServers.some(server => {
+        const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+        return urls.some(url => typeof url === 'string' && url.startsWith('turn:'));
+      });
+    } catch (error) {
+      state.rtcConfig = fallbackRtcConfig;
+      console.warn('Ludo voice using STUN fallback:', error);
+    }
+    emit();
+  }
+
   function makePc(peerId) {
-    const pc = new RTCPeerConnection(rtcConfig);
+    const pc = new RTCPeerConnection(state.rtcConfig || fallbackRtcConfig);
     pc.onicecandidate = (e) => {
       if (e.candidate) send({ type: 'rtc_ice', toClientId: peerId, candidate: e.candidate.toJSON ? e.candidate.toJSON() : e.candidate });
     };
@@ -281,6 +307,7 @@
   async function join(clientId) {
     state.clientId = clientId;
     await ensureLocalStream();
+    await loadRtcConfig();
     state.joined = true;
     send({ type: 'call_join' });
     emit();

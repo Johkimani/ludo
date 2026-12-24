@@ -845,7 +845,10 @@ class _GameScreenState extends State<GameScreen>
               tooltip: VoiceCall.joined
                   ? (VoiceCall.connected
                         ? 'Leave call (audio connected)'
-                        : 'Leave call (waiting for audio connection)')
+                        : VoiceCall.peers.isEmpty
+                        ? 'Waiting for friend to join call'
+                        : '${VoiceCall.turnAvailable ? 'TURN available' : 'STUN only'}'
+                              '${VoiceCall.peerStatusSummary.isEmpty ? '' : ' · ${VoiceCall.peerStatusSummary}'}')
                   : 'Join voice call',
               icon: Icon(
                 VoiceCall.joined ? Icons.call_end_rounded : Icons.call_rounded,

@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'ludo-pwa-v9';
+﻿const CACHE_NAME = 'ludo-pwa-v10';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -139,6 +139,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname === '/ws' || url.pathname === '/health') return;
+  if (url.pathname === '/turn-credentials') {
+    event.respondWith(fetch(request, { cache: 'no-store' }));
+    return;
+  }
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirst(request, './index.html'));
