@@ -3,7 +3,8 @@
     joined: false,
     muted: false,
     clientId: null,
-    peers: new Map(), // peerId -> { pc, stream }
+    peers: new Map(), // peerId -> { pc }
+    pendingIce: new Map(), // peerId -> candidates received before remote description
     localStream: null,
     audioEls: new Map(),
     audioCtx: null,
@@ -19,7 +20,11 @@
     const detail = {
       joined: state.joined,
       muted: state.muted,
-      peers: Array.from(state.peers.keys()),
+      peers: Array.from(state.peers.entries()).map(([id, entry]) => ({
+        id,
+        state: entry.pc.connectionState || 'new',
+      })),
+      connected: Array.from(state.peers.values()).some(entry => entry.pc.connectionState === 'connected'),
       audioEnabled: !!state.localStream,
       level: state.level,
       speaking: state.speaking,
@@ -46,6 +51,7 @@
   }
 
   function closePeer(peerId) {
+    state.pendingIce.delete(peerId);
     const entry = state.peers.get(peerId);
     if (entry) {
       try { entry.pc.onicecandidate = null; entry.pc.ontrack = null; entry.pc.close(); } catch (_) {}
@@ -66,18 +72,26 @@
     state.speaking = false;
   }
 
-  function startLevelMeter(stream) {
+  async function startLevelMeter(stream) {
     stopLevelMeter();
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
       state.audioCtx = new Ctx();
-      if (state.audioCtx.state === 'suspended') { try { state.audioCtx.resume(); } catch (_) {} }
+      if (state.audioCtx.state === 'suspended') {
+        await state.audioCtx.resume();
+      }
       const source = state.audioCtx.createMediaStreamSource(stream);
       state.analyser = state.audioCtx.createAnalyser();
       state.analyser.fftSize = 512;
       source.connect(state.analyser);
-      const data = new Uint8Array(state.analyser.frequencyBinCount);
+      // Keep the analyser graph actively pulled without feeding the microphone
+      // back to speakers (avoids echo while allowing level metering on desktop).
+      const silent = state.audioCtx.createGain();
+      silent.gain.value = 0;
+      state.analyser.connect(silent);
+      silent.connect(state.audioCtx.destination);
+      const data = new Uint8Array(state.analyser.fftSize);
       state.levelTimer = setInterval(() => {
         if (!state.analyser) return;
         state.analyser.getByteTimeDomainData(data);
@@ -87,21 +101,23 @@
           sum += v * v;
         }
         const rms = Math.sqrt(sum / data.length);
-        state.level = Math.min(1, rms * 4);
-        const speaking = !state.muted && state.level > 0.06;
-        if (speaking !== state.speaking || Math.abs(state.level) >= 0) {
-          state.speaking = speaking;
-          emit();
-        }
-      }, 120);
-    } catch (_) {}
+        state.level = Math.min(1, rms * 6);
+        const speaking = !state.muted && state.level > 0.035;
+        state.speaking = speaking;
+        emit();
+      }, 100);
+    } catch (error) {
+      state.speaking = false;
+      emit();
+      console.warn('Ludo voice meter failed to start:', error);
+    }
   }
 
   async function ensureLocalStream() {
     if (state.localStream) return state.localStream;
     state.localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
     state.localStream.getAudioTracks().forEach(t => { t.enabled = !state.muted; });
-    startLevelMeter(state.localStream);
+    await startLevelMeter(state.localStream);
     return state.localStream;
   }
 
@@ -139,6 +155,16 @@
     return entry;
   }
 
+  async function flushPendingIce(peerId, pc) {
+    const candidates = state.pendingIce.get(peerId) || [];
+    state.pendingIce.delete(peerId);
+    for (const candidate of candidates) {
+      try { await pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch (error) {
+        console.warn('Unable to apply queued voice ICE candidate:', error);
+      }
+    }
+  }
+
   async function handleOffer(fromClientId, sdp) {
     if (!state.joined) return;
     await ensureLocalStream();
@@ -151,6 +177,7 @@
       state.peers.set(fromClientId, entry);
     }
     await entry.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+    await flushPendingIce(fromClientId, entry.pc);
     const answer = await entry.pc.createAnswer();
     await entry.pc.setLocalDescription(answer);
     send({ type: 'rtc_answer', toClientId: fromClientId, sdp: { type: entry.pc.localDescription.type, sdp: entry.pc.localDescription.sdp } });
@@ -161,13 +188,22 @@
     const entry = state.peers.get(fromClientId);
     if (!entry) return;
     await entry.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+    await flushPendingIce(fromClientId, entry.pc);
     emit();
   }
 
   async function handleIce(fromClientId, candidate) {
+    if (!candidate) return;
     const entry = state.peers.get(fromClientId);
-    if (!entry || !candidate) return;
-    try { await entry.pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch (_) {}
+    if (!entry || !entry.pc.remoteDescription) {
+      const queue = state.pendingIce.get(fromClientId) || [];
+      queue.push(candidate);
+      state.pendingIce.set(fromClientId, queue);
+      return;
+    }
+    try { await entry.pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch (error) {
+      console.warn('Unable to apply voice ICE candidate:', error);
+    }
   }
 
   async function join(clientId) {
@@ -182,6 +218,7 @@
   async function leave(notifyServer = true) {
     state.joined = false;
     for (const peerId of Array.from(state.peers.keys())) closePeer(peerId);
+    state.pendingIce.clear();
     if (state.localStream) {
       state.localStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
       state.localStream = null;

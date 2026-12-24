@@ -846,14 +846,14 @@ class _GameScreenState extends State<GameScreen>
           if (_controller.isOnline) ...[
             IconButton(
               tooltip: VoiceCall.joined
-                  ? (VoiceCall.peers.isEmpty
-                      ? 'Leave call (waiting for others)'
-                      : 'Leave call (${VoiceCall.peers.length} connected)')
+                  ? (VoiceCall.connected
+                      ? 'Leave call (audio connected)'
+                      : 'Leave call (waiting for audio connection)')
                   : 'Join voice call',
               icon: Icon(
                 VoiceCall.joined ? Icons.call_end_rounded : Icons.call_rounded,
                 color: VoiceCall.joined
-                    ? (VoiceCall.peers.isNotEmpty
+                    ? (VoiceCall.connected
                         ? Colors.greenAccent
                         : Colors.amberAccent)
                     : null,

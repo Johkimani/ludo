@@ -4,6 +4,7 @@ class VoiceCall {
   static bool get muted => false;
   static bool get speaking => false;
   static double get level => 0.0;
+  static bool get connected => false;
   static List<String> get peers => const [];
   static void setSend(void Function(Map<String, dynamic> message) send) {}
   static void addListener(void Function() listener) {}
