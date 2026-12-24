@@ -156,11 +156,31 @@ class LudoRoom {
     touch();
 
     // 1. Reconnect to existing seat if clientId already belongs to one.
-    final PlayerSeat? existing = seatForClient(clientId);
-    if (existing != null) {
+    final PlayerSeat? existingSeat = seatForClient(clientId);
+    if (existingSeat != null) {
+      PlayerSeat existing = existingSeat;
       existing.connected = true;
+      // A reconnecting client occupies its seat as a human, even if the seat
+      // was flagged as a bot while the socket was away.
+      existing.isBot = false;
+      existing.isActive = true;
       if (playerName.trim().isNotEmpty) {
         existing.name = _sanitizeName(playerName, existing.color);
+      }
+      String? reconnectNotice;
+      if (phase == RoomPhase.lobby &&
+          preferredColor != null &&
+          preferredColor != existing.color) {
+        final String? claimError = claimSeat(
+          clientId,
+          preferredColor,
+          playerName,
+        );
+        if (claimError == null) {
+          existing = seatForClient(clientId) ?? existing;
+        } else {
+          reconnectNotice = claimError;
+        }
       }
       if (archetype != null && phase == RoomPhase.lobby) {
         existing.archetype = archetype;
@@ -172,7 +192,7 @@ class LudoRoom {
         existing.diceStyle = diceStyle;
       }
       onStateChanged(this);
-      return (existing, null);
+      return (existing, reconnectNotice);
     }
 
     String? notice;
@@ -210,6 +230,45 @@ class LudoRoom {
       }
     }
 
+    // 3. Match already started: immediately take over the preferred bot seat
+    // (or the first available bot seat) so the setup color/style choice is
+    // honored on join instead of spectating until a manual lobby takeover.
+    if (phase == RoomPhase.playing) {
+      PlayerSeat? target;
+      String? takeoverNotice;
+      if (preferredColor != null) {
+        final PlayerSeat candidate = seatForColor(preferredColor);
+        if (candidate.clientId == null &&
+            candidate.isActive &&
+            candidate.isBot) {
+          target = candidate;
+        } else {
+          takeoverNotice =
+              '${_defaultColorName(preferredColor)} is not available to take over.';
+        }
+      }
+      target ??= _firstAvailableBotSeat();
+      if (target != null) {
+        target.clientId = clientId;
+        target.isBot = false;
+        target.isActive = true;
+        target.connected = true;
+        target.name = _sanitizeName(playerName, target.color);
+        target.avatar =
+            avatar ?? PlayerAvatar.defaultForColor(target.color, isBot: false);
+        target.diceStyle = diceStyle ?? target.diceStyle;
+        if (archetype != null) {
+          target.archetype = archetype;
+        }
+        if (takeoverNotice != null) {
+          takeoverNotice =
+              '$takeoverNotice Assigned you to ${_defaultColorName(target.color)}.';
+        }
+        onStateChanged(this);
+        return (target, takeoverNotice);
+      }
+    }
+
     // Spectating (all 4 human seats taken or game already started).
     onStateChanged(this);
     return (
@@ -218,6 +277,13 @@ class LudoRoom {
           ? 'All 4 seats are already taken — joined as spectator.'
           : 'Match already started — joined as spectator.',
     );
+  }
+
+  PlayerSeat? _firstAvailableBotSeat() {
+    for (final seat in seats) {
+      if (seat.clientId == null && seat.isActive && seat.isBot) return seat;
+    }
+    return null;
   }
 
   PlayerSeat? _firstAvailableSeat() {

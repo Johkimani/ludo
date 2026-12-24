@@ -406,5 +406,75 @@ void main() {
         manager.dispose();
       },
     );
+
+    test(
+      'joining a started match takes over chosen bot seat with chosen style',
+      () {
+        final room = LudoRoom(
+          roomCode: 'TESTT1',
+          hostClientId: 'host_1',
+          onStateChanged: (_) {},
+        );
+        room.assignHostSeat(clientId: 'host_1', playerName: 'Kim');
+        room.startGame('host_1');
+
+        final (seat, _) = room.joinOrReconnect(
+          clientId: 'friend_1',
+          playerName: 'Alex',
+          preferredColor: LudoColor.blue,
+          archetype: TokenArchetype.brawler,
+          avatar: PlayerAvatar.ninja,
+        );
+
+        expect(seat, isNotNull);
+        expect(seat!.color, LudoColor.blue);
+        expect(seat.isBot, isFalse);
+        expect(seat.clientId, 'friend_1');
+        expect(seat.archetype, TokenArchetype.brawler);
+        expect(seat.avatar, PlayerAvatar.ninja);
+        expect(room.toSnapshotFor('friend_1')['yourColor'], 'blue');
+
+        room.dispose();
+      },
+    );
+
+    test(
+      'reconnecting in lobby honors newly preferred color and human seat',
+      () {
+        final room = LudoRoom(
+          roomCode: 'TESTT2',
+          hostClientId: 'host_1',
+          onStateChanged: (_) {},
+        );
+        room.assignHostSeat(clientId: 'host_1', playerName: 'Kim');
+
+        final (firstSeat, _) = room.joinOrReconnect(
+          clientId: 'friend_1',
+          playerName: 'Alex',
+          preferredColor: LudoColor.green,
+        );
+        expect(firstSeat!.color, LudoColor.green);
+        expect(firstSeat.isBot, isFalse);
+
+        // Simulate the seat being flagged as a bot while away.
+        room.seatForColor(LudoColor.green).isBot = true;
+        room.seatForColor(LudoColor.green).connected = false;
+
+        final (reconnectedSeat, _) = room.joinOrReconnect(
+          clientId: 'friend_1',
+          playerName: 'Alex',
+          preferredColor: LudoColor.blue,
+          archetype: TokenArchetype.brawler,
+        );
+
+        expect(reconnectedSeat!.color, LudoColor.blue);
+        expect(reconnectedSeat.isBot, isFalse);
+        expect(reconnectedSeat.archetype, TokenArchetype.brawler);
+        expect(room.seatForColor(LudoColor.green).clientId, isNull);
+        expect(room.seatForColor(LudoColor.green).isBot, isTrue);
+
+        room.dispose();
+      },
+    );
   });
 }
