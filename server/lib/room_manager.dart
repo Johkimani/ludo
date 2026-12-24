@@ -60,7 +60,11 @@ class RoomManager {
     try {
       final decoded = jsonDecode(rawText);
       if (decoded is! Map<String, dynamic>) {
-        _sendError(connection, 'INVALID_JSON', 'Message must be a JSON object.');
+        _sendError(
+          connection,
+          'INVALID_JSON',
+          'Message must be a JSON object.',
+        );
         return;
       }
       msg = decoded;
@@ -103,6 +107,7 @@ class RoomManager {
       case 'rtc_offer':
       case 'rtc_answer':
       case 'rtc_ice':
+      case 'rtc_restart_request':
         _handleRtcRelay(session, type, msg);
         return;
       default:
@@ -111,8 +116,9 @@ class RoomManager {
   }
 
   void _handlePeekRoom(ClientConnection connection, Map<String, dynamic> msg) {
-    final String roomCode =
-        ((msg['roomCode'] as String?) ?? '').trim().toUpperCase();
+    final String roomCode = ((msg['roomCode'] as String?) ?? '')
+        .trim()
+        .toUpperCase();
     if (roomCode.isEmpty) {
       connection.sendJson({
         'type': 'room_preview',
@@ -138,14 +144,18 @@ class RoomManager {
 
     final String clientId = _resolveClientId(session, msg);
     final String playerName = (msg['playerName'] as String?) ?? 'Host';
-    final LudoColor? preferredColor =
-        LudoColor.tryParse(msg['preferredColor'] as String?);
-    final TokenArchetype? archetype =
-        TokenArchetype.tryParse(msg['archetype'] as String?);
-    final PlayerAvatar? avatar =
-        PlayerAvatar.tryParse(msg['avatar'] as String?);
-    final DiceStyle? diceStyle =
-        DiceStyle.tryParse(msg['diceStyle'] as String?);
+    final LudoColor? preferredColor = LudoColor.tryParse(
+      msg['preferredColor'] as String?,
+    );
+    final TokenArchetype? archetype = TokenArchetype.tryParse(
+      msg['archetype'] as String?,
+    );
+    final PlayerAvatar? avatar = PlayerAvatar.tryParse(
+      msg['avatar'] as String?,
+    );
+    final DiceStyle? diceStyle = DiceStyle.tryParse(
+      msg['diceStyle'] as String?,
+    );
 
     final String roomCode = _generateUniqueRoomCode();
     final LudoRoom room = LudoRoom(
@@ -170,8 +180,9 @@ class RoomManager {
   }
 
   void _handleJoinRoom(ClientSession session, Map<String, dynamic> msg) {
-    final String roomCode =
-        ((msg['roomCode'] as String?) ?? '').trim().toUpperCase();
+    final String roomCode = ((msg['roomCode'] as String?) ?? '')
+        .trim()
+        .toUpperCase();
     if (roomCode.isEmpty) {
       _sendError(session.connection, 'MISSING_ROOM_CODE', 'Enter a room code.');
       return;
@@ -193,14 +204,18 @@ class RoomManager {
 
     final String clientId = _resolveClientId(session, msg);
     final String playerName = (msg['playerName'] as String?) ?? 'Player';
-    final LudoColor? preferredColor =
-        LudoColor.tryParse(msg['preferredColor'] as String?);
-    final TokenArchetype? archetype =
-        TokenArchetype.tryParse(msg['archetype'] as String?);
-    final PlayerAvatar? avatar =
-        PlayerAvatar.tryParse(msg['avatar'] as String?);
-    final DiceStyle? diceStyle =
-        DiceStyle.tryParse(msg['diceStyle'] as String?);
+    final LudoColor? preferredColor = LudoColor.tryParse(
+      msg['preferredColor'] as String?,
+    );
+    final TokenArchetype? archetype = TokenArchetype.tryParse(
+      msg['archetype'] as String?,
+    );
+    final PlayerAvatar? avatar = PlayerAvatar.tryParse(
+      msg['avatar'] as String?,
+    );
+    final DiceStyle? diceStyle = DiceStyle.tryParse(
+      msg['diceStyle'] as String?,
+    );
 
     session.clientId = clientId;
     session.roomCode = roomCode;
@@ -214,10 +229,7 @@ class RoomManager {
       diceStyle: diceStyle,
     );
     if (notice != null) {
-      session.connection.sendJson({
-        'type': 'notice',
-        'message': notice,
-      });
+      session.connection.sendJson({'type': 'notice', 'message': notice});
     }
   }
 
@@ -249,7 +261,9 @@ class RoomManager {
     final String? clientId = session.clientId;
     if (roomCode == null || clientId == null) return;
     final members = _roomCallMembers.putIfAbsent(roomCode, () => <String>{});
-    final List<String> existing = members.where((id) => id != clientId).toList();
+    final List<String> existing = members
+        .where((id) => id != clientId)
+        .toList();
     members.add(clientId);
 
     session.connection.sendJson({
@@ -285,13 +299,26 @@ class RoomManager {
     }, exceptClientId: clientId);
   }
 
-  void _handleRtcRelay(ClientSession session, String type, Map<String, dynamic> msg) {
+  void _handleRtcRelay(
+    ClientSession session,
+    String type,
+    Map<String, dynamic> msg,
+  ) {
     final String? roomCode = session.roomCode;
     final String? clientId = session.clientId;
     final String? toClientId = (msg['toClientId'] as String?)?.trim();
-    if (roomCode == null || clientId == null || toClientId == null || toClientId.isEmpty) return;
+    if (roomCode == null ||
+        clientId == null ||
+        toClientId == null ||
+        toClientId.isEmpty) {
+      return;
+    }
     final Set<String>? members = _roomCallMembers[roomCode];
-    if (members == null || !members.contains(clientId) || !members.contains(toClientId)) return;
+    if (members == null ||
+        !members.contains(clientId) ||
+        !members.contains(toClientId)) {
+      return;
+    }
 
     for (final entry in _sessions.entries) {
       final s = entry.value;
@@ -308,7 +335,11 @@ class RoomManager {
     }
   }
 
-  void _removeCallMember(String roomCode, String clientId, {required bool notify}) {
+  void _removeCallMember(
+    String roomCode,
+    String clientId, {
+    required bool notify,
+  }) {
     final Set<String>? members = _roomCallMembers[roomCode];
     if (members == null) return;
     final bool removed = members.remove(clientId);
@@ -322,12 +353,19 @@ class RoomManager {
     }
   }
 
-  void _broadcastToCallMembers(String roomCode, Map<String, dynamic> payload, {String? exceptClientId}) {
+  void _broadcastToCallMembers(
+    String roomCode,
+    Map<String, dynamic> payload, {
+    String? exceptClientId,
+  }) {
     final Set<String>? members = _roomCallMembers[roomCode];
     if (members == null || members.isEmpty) return;
     for (final session in _sessions.values) {
       final String? cid = session.clientId;
-      if (session.roomCode == roomCode && cid != null && members.contains(cid) && cid != exceptClientId) {
+      if (session.roomCode == roomCode &&
+          cid != null &&
+          members.contains(cid) &&
+          cid != exceptClientId) {
         session.connection.sendJson(payload);
       }
     }
@@ -418,8 +456,9 @@ class RoomManager {
           useDoubleDice: msg['useDoubleDice'] as bool?,
           requireCaptureBeforeHome: msg['requireCaptureBeforeHome'] as bool?,
           bonusRollOnHomeEntry: msg['bonusRollOnHomeEntry'] as bool?,
-          botDifficulty:
-              BotDifficulty.tryParse(msg['botDifficulty'] as String?),
+          botDifficulty: BotDifficulty.tryParse(
+            msg['botDifficulty'] as String?,
+          ),
           gameSpeed: GameSpeed.tryParse(msg['gameSpeed'] as String?),
           diceStyle: DiceStyle.tryParse(msg['diceStyle'] as String?),
           seatModes: msg['seatModes'] is Map<String, dynamic>
@@ -500,11 +539,7 @@ class RoomManager {
   }
 
   void _sendError(ClientConnection connection, String code, String message) {
-    connection.sendJson({
-      'type': 'error',
-      'code': code,
-      'message': message,
-    });
+    connection.sendJson({'type': 'error', 'code': code, 'message': message});
   }
 
   void dispose() {

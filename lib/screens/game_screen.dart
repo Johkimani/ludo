@@ -814,48 +814,45 @@ class _GameScreenState extends State<GameScreen>
                 ),
               )
             : (PwaInstall.canInstall || PwaInstall.isIosInstall)
-                ? TextButton.icon(
-                    onPressed: () async {
-                      if (PwaInstall.isIosInstall && !PwaInstall.canInstall) {
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'To install: tap Share, then "Add to Home Screen".',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-                      await PwaInstall.promptInstall();
-                    },
-                    icon: const Icon(Icons.download_rounded, size: 18),
-                    label: const Text(
-                      'Install',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
+            ? TextButton.icon(
+                onPressed: () async {
+                  if (PwaInstall.isIosInstall && !PwaInstall.canInstall) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'To install: tap Share, then "Add to Home Screen".',
+                        ),
                       ),
-                    ),
-                  )
-                : const Text(
-                    'Ludo',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
-                  ),
+                    );
+                    return;
+                  }
+                  await PwaInstall.promptInstall();
+                },
+                icon: const Icon(Icons.download_rounded, size: 18),
+                label: const Text(
+                  'Install',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+              )
+            : const Text(
+                'Ludo',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+              ),
         actions: [
           if (_controller.isOnline) ...[
             IconButton(
               tooltip: VoiceCall.joined
                   ? (VoiceCall.connected
-                      ? 'Leave call (audio connected)'
-                      : 'Leave call (waiting for audio connection)')
+                        ? 'Leave call (audio connected)'
+                        : 'Leave call (waiting for audio connection)')
                   : 'Join voice call',
               icon: Icon(
                 VoiceCall.joined ? Icons.call_end_rounded : Icons.call_rounded,
                 color: VoiceCall.joined
                     ? (VoiceCall.connected
-                        ? Colors.greenAccent
-                        : Colors.amberAccent)
+                          ? Colors.greenAccent
+                          : Colors.amberAccent)
                     : null,
               ),
               onPressed: () async {
@@ -865,7 +862,9 @@ class _GameScreenState extends State<GameScreen>
                   } else {
                     final id = _controller.localClientId;
                     if (id == null) return;
-                    VoiceCall.setSend((msg) => _controller.sendMultiplayerMessage(msg));
+                    VoiceCall.setSend(
+                      (msg) => _controller.sendMultiplayerMessage(msg),
+                    );
                     await VoiceCall.join(id);
                   }
                 } catch (e) {
@@ -887,7 +886,9 @@ class _GameScreenState extends State<GameScreen>
                     boxShadow: VoiceCall.speaking
                         ? [
                             BoxShadow(
-                              color: Colors.lightGreenAccent.withValues(alpha: 0.9),
+                              color: Colors.lightGreenAccent.withValues(
+                                alpha: 0.9,
+                              ),
                               blurRadius: 10 + (VoiceCall.level * 10),
                               spreadRadius: 1 + (VoiceCall.level * 3),
                             ),

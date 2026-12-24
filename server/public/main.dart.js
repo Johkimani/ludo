@@ -81792,7 +81792,7 @@ case"left_room":n.w=null
 n.CW.D(0,null)
 n.S()
 break
-case"call_joined":case"call_peer_joined":case"call_peer_left":case"call_peer_muted":case"rtc_offer":case"rtc_answer":case"rtc_ice":n.cx.D(0,s)
+case"call_joined":case"call_peer_joined":case"call_peer_left":case"call_peer_muted":case"rtc_offer":case"rtc_answer":case"rtc_ice":case"rtc_restart_request":n.cx.D(0,s)
 break
 case"pong":break}},
 FO(a){var s,r=this,q=r.e

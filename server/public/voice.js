@@ -54,6 +54,7 @@
     state.pendingIce.delete(peerId);
     const entry = state.peers.get(peerId);
     if (entry) {
+      if (entry.restartTimer) clearTimeout(entry.restartTimer);
       try { entry.pc.onicecandidate = null; entry.pc.ontrack = null; entry.pc.close(); } catch (_) {}
       state.peers.delete(peerId);
     }
@@ -121,6 +122,52 @@
     return state.localStream;
   }
 
+  async function restartIce(peerId) {
+    const entry = state.peers.get(peerId);
+    if (!entry || !state.joined || entry.restartAttempts >= 3) return;
+    if (entry.pc.signalingState !== 'stable') return;
+    entry.restartAttempts++;
+    try {
+      const offer = await entry.pc.createOffer({ iceRestart: true });
+      await entry.pc.setLocalDescription(offer);
+      send({
+        type: 'rtc_offer',
+        toClientId: peerId,
+        sdp: {
+          type: entry.pc.localDescription.type,
+          sdp: entry.pc.localDescription.sdp,
+        },
+      });
+      emit();
+    } catch (error) {
+      console.warn('Ludo voice ICE restart failed:', error);
+    }
+  }
+
+  function scheduleIceRecovery(peerId) {
+    const entry = state.peers.get(peerId);
+    if (!entry || entry.restartTimer || !state.joined || entry.recoveryAttempts >= 3) return;
+    entry.restartTimer = setTimeout(async () => {
+      entry.restartTimer = null;
+      if (!state.joined || !state.peers.has(peerId)) return;
+      entry.recoveryAttempts++;
+      const connection = entry.pc.connectionState;
+      const ice = entry.pc.iceConnectionState;
+      if (connection === 'connected' || ice === 'connected' || ice === 'completed') return;
+      if (entry.initiator) {
+        await restartIce(peerId);
+      } else {
+        send({ type: 'rtc_restart_request', toClientId: peerId });
+      }
+      if (entry.recoveryAttempts < 3) {
+        entry.restartTimer = setTimeout(() => {
+          entry.restartTimer = null;
+          scheduleIceRecovery(peerId);
+        }, 8000);
+      }
+    }, 2500);
+  }
+
   function makePc(peerId) {
     const pc = new RTCPeerConnection(rtcConfig);
     pc.onicecandidate = (e) => {
@@ -132,9 +179,22 @@
       const p = el.play();
       if (p && p.catch) p.catch(() => {});
     };
-    pc.onconnectionstatechange = () => {
+    const onStateChange = () => {
+      const entry = state.peers.get(peerId);
+      if (entry && (pc.connectionState === 'connected' || pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed')) {
+        entry.recoveryAttempts = 0;
+        entry.restartAttempts = 0;
+        if (entry.restartTimer) {
+          clearTimeout(entry.restartTimer);
+          entry.restartTimer = null;
+        }
+      } else if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+        scheduleIceRecovery(peerId);
+      }
       emit();
     };
+    pc.onconnectionstatechange = onStateChange;
+    pc.oniceconnectionstatechange = onStateChange;
     return pc;
   }
 
@@ -144,7 +204,13 @@
       const pc = makePc(peerId);
       const stream = await ensureLocalStream();
       stream.getTracks().forEach(track => pc.addTrack(track, stream));
-      entry = { pc };
+      entry = {
+        pc,
+        initiator,
+        restartTimer: null,
+        restartAttempts: 0,
+        recoveryAttempts: 0,
+      };
       state.peers.set(peerId, entry);
     }
     if (initiator) {
@@ -173,7 +239,13 @@
       const pc = makePc(fromClientId);
       const stream = state.localStream;
       stream.getTracks().forEach(track => pc.addTrack(track, stream));
-      entry = { pc };
+      entry = {
+        pc,
+        initiator: false,
+        restartTimer: null,
+        restartAttempts: 0,
+        recoveryAttempts: 0,
+      };
       state.peers.set(fromClientId, entry);
     }
     await entry.pc.setRemoteDescription(new RTCSessionDescription(sdp));
@@ -263,6 +335,9 @@
       await handleAnswer(msg.fromClientId, msg.sdp);
     } else if (type === 'rtc_ice') {
       await handleIce(msg.fromClientId, msg.candidate);
+    } else if (type === 'rtc_restart_request') {
+      const entry = state.peers.get(msg.fromClientId);
+      if (entry && entry.initiator) await restartIce(msg.fromClientId);
     }
   }
 

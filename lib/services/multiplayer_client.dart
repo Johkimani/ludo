@@ -38,7 +38,7 @@ class MultiplayerClient extends ChangeNotifier {
       StreamController<Map<String, dynamic>>.broadcast();
 
   MultiplayerClient({ChannelFactory? channelFactory})
-      : _channelFactory = channelFactory ?? WebSocketChannel.connect;
+    : _channelFactory = channelFactory ?? WebSocketChannel.connect;
 
   OnlineConnectionStatus get status => _status;
   String? get serverUrl => _serverUrl;
@@ -70,10 +70,7 @@ class MultiplayerClient extends ChangeNotifier {
     _manualDisconnect = false;
     _serverUrl = wsUrl.trim();
     await _openSocket(
-      initialMessage: {
-        'type': 'peek_room',
-        'roomCode': normalizedCode,
-      },
+      initialMessage: {'type': 'peek_room', 'roomCode': normalizedCode},
     );
   }
 
@@ -200,6 +197,7 @@ class MultiplayerClient extends ChangeNotifier {
       case 'rtc_offer':
       case 'rtc_answer':
       case 'rtc_ice':
+      case 'rtc_restart_request':
         _callEventController.add(decoded);
         break;
       case 'pong':
@@ -219,7 +217,9 @@ class MultiplayerClient extends ChangeNotifier {
       return;
     }
 
-    if (_activeRoomCode != null && _activeClientId != null && _reconnectAttempts < 5) {
+    if (_activeRoomCode != null &&
+        _activeClientId != null &&
+        _reconnectAttempts < 5) {
       _reconnectAttempts++;
       _status = OnlineConnectionStatus.reconnecting;
       _lastError = reason;
