@@ -7,6 +7,8 @@ class VoiceCall {
   static bool get speaking => false;
   static double get level => 0.0;
   static bool get connected => false;
+  static int get connectedPeerCount => 0;
+  static int get mutedPeerCount => 0;
   static bool get turnAvailable => false;
   static List<String> get peers => const [];
   static String get peerStatusSummary => '';

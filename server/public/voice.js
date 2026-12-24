@@ -6,7 +6,8 @@
     signalingTimer: null,
     muted: false,
     clientId: null,
-    peers: new Map(), // peerId -> { pc }
+    peers: new Map(), // peerId -> { pc, initiator, ... } (full mesh)
+    remoteMuted: new Map(), // peerId -> muted (broadcast by the room server)
     pendingIce: new Map(), // peerId -> candidates received before remote description
     localStream: null,
     audioEls: new Map(),
@@ -34,6 +35,8 @@
         signalingState: entry.pc.signalingState || 'stable',
       })),
       connected: Array.from(state.peers.values()).some(entry => entry.pc.connectionState === 'connected'),
+      connectedPeerCount: Array.from(state.peers.values()).filter(entry => entry.pc.connectionState === 'connected').length,
+      mutedPeers: Array.from(state.remoteMuted.entries()).filter(([, muted]) => muted).map(([id]) => id),
       audioEnabled: !!state.localStream,
       turnAvailable: state.turnAvailable,
       level: state.level,
@@ -62,6 +65,7 @@
 
   function closePeer(peerId) {
     state.pendingIce.delete(peerId);
+    state.remoteMuted.delete(peerId);
     const entry = state.peers.get(peerId);
     if (entry) {
       if (entry.restartTimer) clearTimeout(entry.restartTimer);
@@ -229,8 +233,14 @@
     return pc;
   }
 
-  async function ensurePeer(peerId, initiator) {
+  async function getOrCreatePeer(peerId, initiator) {
     let entry = state.peers.get(peerId);
+    // A peer that left and rejoined (or whose connection was closed after a
+    // failure) needs a fresh RTCPeerConnection; reusing a closed one throws.
+    if (entry && entry.pc.connectionState === 'closed') {
+      closePeer(peerId);
+      entry = null;
+    }
     if (!entry) {
       const pc = makePc(peerId);
       const stream = await ensureLocalStream();
@@ -243,8 +253,18 @@
         recoveryAttempts: 0,
       };
       state.peers.set(peerId, entry);
+    } else {
+      entry.initiator = initiator;
     }
-    if (initiator) {
+    return entry;
+  }
+
+  async function ensurePeer(peerId, initiator) {
+    const entry = await getOrCreatePeer(peerId, initiator);
+    // Only the deterministic initiator offers, and only before any remote
+    // description exists. Renegotiation/ICE-restart offers are sent by
+    // restartIce(), so re-joining an established pair must not re-offer.
+    if (initiator && entry.pc.signalingState === 'stable' && !entry.pc.remoteDescription) {
       const offer = await entry.pc.createOffer();
       await entry.pc.setLocalDescription(offer);
       send({ type: 'rtc_offer', toClientId: peerId, sdp: { type: entry.pc.localDescription.type, sdp: entry.pc.localDescription.sdp } });
@@ -265,19 +285,11 @@
   async function handleOffer(fromClientId, sdp) {
     if (!state.joined) return;
     await ensureLocalStream();
-    let entry = state.peers.get(fromClientId);
-    if (!entry) {
-      const pc = makePc(fromClientId);
-      const stream = state.localStream;
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
-      entry = {
-        pc,
-        initiator: false,
-        restartTimer: null,
-        restartAttempts: 0,
-        recoveryAttempts: 0,
-      };
-      state.peers.set(fromClientId, entry);
+    const entry = await getOrCreatePeer(fromClientId, false);
+    // Polite-peer rollback if we somehow have a local offer outstanding
+    // (simultaneous restart/rejoin), so applying the remote offer can't throw.
+    if (entry.pc.signalingState === 'have-local-offer') {
+      try { await entry.pc.setLocalDescription({ type: 'rollback' }); } catch (_) {}
     }
     await entry.pc.setRemoteDescription(new RTCSessionDescription(sdp));
     await flushPendingIce(fromClientId, entry.pc);
@@ -336,6 +348,7 @@
     if (state.signalingTimer) { clearTimeout(state.signalingTimer); state.signalingTimer = null; }
     for (const peerId of Array.from(state.peers.keys())) closePeer(peerId);
     state.pendingIce.clear();
+    state.remoteMuted.clear();
     if (state.localStream) {
       state.localStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
       state.localStream = null;
@@ -376,6 +389,7 @@
       closePeer(msg.clientId);
       emit();
     } else if (type === 'call_peer_muted') {
+      if (msg.clientId) state.remoteMuted.set(msg.clientId, msg.muted === true);
       emit();
     } else if (type === 'rtc_offer') {
       await handleOffer(msg.fromClientId, msg.sdp);
@@ -389,5 +403,5 @@
     }
   }
 
-  window.ludoVoice = { join, leave, toggleMute, handleSignal, getState: () => ({ joined: state.joined, signalingJoined: state.signalingJoined, signalingError: state.signalingError, muted: state.muted, peers: Array.from(state.peers.keys()), level: state.level, speaking: state.speaking, turnAvailable: state.turnAvailable }) };
+  window.ludoVoice = { join, leave, toggleMute, handleSignal, getState: () => ({ joined: state.joined, signalingJoined: state.signalingJoined, signalingError: state.signalingError, muted: state.muted, peers: Array.from(state.peers.keys()), connectedPeerCount: Array.from(state.peers.values()).filter(entry => entry.pc.connectionState === 'connected').length, mutedPeers: Array.from(state.remoteMuted.entries()).filter(([, muted]) => muted).map(([id]) => id), level: state.level, speaking: state.speaking, turnAvailable: state.turnAvailable }) };
 })();

@@ -42,6 +42,33 @@ class _GameScreenState extends State<GameScreen>
     if (mounted) setState(() {});
   }
 
+  bool get _allVoicePeersConnected =>
+      VoiceCall.peers.isNotEmpty &&
+      VoiceCall.connectedPeerCount >= VoiceCall.peers.length;
+
+  String _voiceCallTooltip() {
+    if (!VoiceCall.joined) return 'Join voice call';
+    if (_allVoicePeersConnected) {
+      return 'Leave call (audio connected to all ${VoiceCall.peers.length} players)';
+    }
+    if (!VoiceCall.signalingJoined) {
+      return VoiceCall.signalingError ??
+          'Waiting for server call acknowledgment';
+    }
+    if (VoiceCall.peers.isEmpty) {
+      return 'Server joined; waiting for friends to join call';
+    }
+    final String mutedSummary = VoiceCall.mutedPeerCount > 0
+        ? ' · ${VoiceCall.mutedPeerCount} muted'
+        : '';
+    final String statusSummary = VoiceCall.peerStatusSummary.isEmpty
+        ? ''
+        : ' · ${VoiceCall.peerStatusSummary}';
+    return 'Connecting audio to ${VoiceCall.connectedPeerCount}/${VoiceCall.peers.length} players · '
+        '${VoiceCall.turnAvailable ? 'TURN available' : 'STUN only'}'
+        '$mutedSummary$statusSummary';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -838,21 +865,11 @@ class _GameScreenState extends State<GameScreen>
         actions: [
           if (_controller.isOnline) ...[
             IconButton(
-              tooltip: VoiceCall.joined
-                  ? (VoiceCall.connected
-                        ? 'Leave call (audio connected)'
-                        : !VoiceCall.signalingJoined
-                        ? (VoiceCall.signalingError ??
-                              'Waiting for server call acknowledgment')
-                        : VoiceCall.peers.isEmpty
-                        ? 'Server joined; waiting for friend to join call'
-                        : '${VoiceCall.turnAvailable ? 'TURN available' : 'STUN only'}'
-                              '${VoiceCall.peerStatusSummary.isEmpty ? '' : ' · ${VoiceCall.peerStatusSummary}'}')
-                  : 'Join voice call',
+              tooltip: _voiceCallTooltip(),
               icon: Icon(
                 VoiceCall.joined ? Icons.call_end_rounded : Icons.call_rounded,
                 color: VoiceCall.joined
-                    ? (VoiceCall.connected
+                    ? (_allVoicePeersConnected
                           ? Colors.greenAccent
                           : Colors.amberAccent)
                     : null,

@@ -16,6 +16,8 @@ class VoiceCall {
   static bool _speaking = false;
   static double _level = 0.0;
   static bool _connected = false;
+  static int _connectedPeerCount = 0;
+  static List<String> _mutedPeers = const [];
   static bool _turnAvailable = false;
   static List<String> _peers = const [];
   static List<String> _peerStatuses = const [];
@@ -55,6 +57,14 @@ class VoiceCall {
             _muted = decoded['muted'] == true;
             _speaking = decoded['speaking'] == true;
             _connected = decoded['connected'] == true;
+            final connectedCount = decoded['connectedPeerCount'];
+            if (connectedCount is num) {
+              _connectedPeerCount = connectedCount.toInt();
+            }
+            final mutedPeers = decoded['mutedPeers'];
+            if (mutedPeers is List) {
+              _mutedPeers = mutedPeers.map((e) => '$e').toList();
+            }
             _turnAvailable = decoded['turnAvailable'] == true;
             final level = decoded['level'];
             if (level is num) _level = level.toDouble();
@@ -70,6 +80,12 @@ class VoiceCall {
                         'PC ${e['state'] ?? 'new'}, ICE ${e['iceState'] ?? 'new'}, signaling ${e['signalingState'] ?? 'stable'}',
                   )
                   .toList();
+              if (connectedCount is! num) {
+                _connectedPeerCount = peers
+                    .whereType<Map>()
+                    .where((e) => e['state'] == 'connected')
+                    .length;
+              }
             }
           }
         } catch (_) {}
@@ -88,6 +104,8 @@ class VoiceCall {
   static bool get speaking => _speaking;
   static double get level => _level;
   static bool get connected => _connected;
+  static int get connectedPeerCount => _connectedPeerCount;
+  static int get mutedPeerCount => _mutedPeers.length;
   static bool get turnAvailable => _turnAvailable;
   static List<String> get peers => _peers;
   static String get peerStatusSummary => _peerStatuses.join('; ');
@@ -131,8 +149,13 @@ class VoiceCall {
       } catch (_) {}
     }
     _joined = false;
+    _signalingJoined = false;
+    _connected = false;
+    _connectedPeerCount = 0;
+    _mutedPeers = const [];
     _muted = false;
     _peers = const [];
+    _peerStatuses = const [];
   }
 
   static Future<void> toggleMute() async {

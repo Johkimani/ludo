@@ -317,5 +317,94 @@ void main() {
         manager.dispose();
       },
     );
+
+    test(
+      'four-player voice call signaling joins, relays, and leaves peers',
+      () {
+        final manager = RoomManager();
+        final hostConn = _FakeConnection('conn_host');
+        final connA = _FakeConnection('conn_a');
+        final connB = _FakeConnection('conn_b');
+        final connC = _FakeConnection('conn_c');
+        for (final conn in [hostConn, connA, connB, connC]) {
+          manager.registerConnection(conn);
+        }
+
+        manager.handleRawMessage(
+          hostConn,
+          '{"type":"create_room","clientId":"host_1","playerName":"Kim"}',
+        );
+        final String code = hostConn.latestState!['roomCode'] as String;
+
+        void joinRoom(_FakeConnection conn, String clientId, String color) {
+          manager.handleRawMessage(
+            conn,
+            '{"type":"join_room","roomCode":"$code","clientId":"$clientId",'
+            '"playerName":"$clientId","preferredColor":"$color"}',
+          );
+        }
+
+        joinRoom(connA, 'p_a', 'green');
+        joinRoom(connB, 'p_b', 'yellow');
+        joinRoom(connC, 'p_c', 'blue');
+
+        // Each caller joins the call one after another.
+        for (final conn in [hostConn, connA, connB, connC]) {
+          manager.handleRawMessage(conn, '{"type":"call_join"}');
+        }
+
+        // The fourth joiner is told about all three existing call peers.
+        final joinedC = connC.sent.lastWhere((m) => m['type'] == 'call_joined');
+        expect(joinedC['peers'], containsAll(<String>['host_1', 'p_a', 'p_b']));
+        expect(joinedC['peers'], hasLength(3));
+
+        // Earlier callers are each notified about later joiners.
+        final hostPeerJoined = hostConn.sent
+            .where((m) => m['type'] == 'call_peer_joined')
+            .map((m) => m['clientId'])
+            .toList();
+        expect(hostPeerJoined, containsAll(<String>['p_a', 'p_b', 'p_c']));
+
+        // Offers are relayed only to their intended peer, never broadcast.
+        int offersTo(_FakeConnection conn, String from) => conn.sent
+            .where((m) => m['type'] == 'rtc_offer' && m['fromClientId'] == from)
+            .length;
+        final int hostOffersBefore = offersTo(hostConn, 'p_c');
+        manager.handleRawMessage(
+          connC,
+          '{"type":"rtc_offer","toClientId":"host_1",'
+          '"sdp":{"type":"offer","sdp":"fake-sdp"}}',
+        );
+        expect(offersTo(hostConn, 'p_c'), hostOffersBefore + 1);
+        expect(offersTo(connA, 'p_c'), 0);
+        expect(offersTo(connB, 'p_c'), 0);
+        final relayedOffer = hostConn.sent.lastWhere(
+          (m) => m['type'] == 'rtc_offer' && m['fromClientId'] == 'p_c',
+        );
+        expect(relayedOffer['toClientId'], 'host_1');
+
+        // Mute state is broadcast to the other call members.
+        manager.handleRawMessage(connB, '{"type":"call_mute","muted":true}');
+        final muteNotices = hostConn.sent
+            .where(
+              (m) => m['type'] == 'call_peer_muted' && m['clientId'] == 'p_b',
+            )
+            .toList();
+        expect(muteNotices, hasLength(1));
+        expect(muteNotices.single['muted'], isTrue);
+
+        // Leaving notifies the remaining three, not the leaver.
+        manager.handleRawMessage(connB, '{"type":"call_leave"}');
+        bool sawLeft(_FakeConnection conn) => conn.sent.any(
+          (m) => m['type'] == 'call_peer_left' && m['clientId'] == 'p_b',
+        );
+        expect(sawLeft(hostConn), isTrue);
+        expect(sawLeft(connA), isTrue);
+        expect(sawLeft(connC), isTrue);
+        expect(sawLeft(connB), isFalse);
+
+        manager.dispose();
+      },
+    );
   });
 }
