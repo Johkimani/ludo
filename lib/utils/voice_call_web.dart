@@ -10,6 +10,8 @@ class VoiceCall {
   static void Function(Map<String, dynamic> message)? _send;
   static bool _initialized = false;
   static bool _joined = false;
+  static bool _signalingJoined = false;
+  static String? _signalingError;
   static bool _muted = false;
   static bool _speaking = false;
   static double _level = 0.0;
@@ -48,6 +50,8 @@ class VoiceCall {
           final decoded = jsonDecode(json.toDart);
           if (decoded is Map) {
             _joined = decoded['joined'] == true;
+            _signalingJoined = decoded['signalingJoined'] == true;
+            _signalingError = decoded['signalingError'] as String?;
             _muted = decoded['muted'] == true;
             _speaking = decoded['speaking'] == true;
             _connected = decoded['connected'] == true;
@@ -78,6 +82,8 @@ class VoiceCall {
 
   static bool get supported => _api != null;
   static bool get joined => _joined;
+  static bool get signalingJoined => _signalingJoined;
+  static String? get signalingError => _signalingError;
   static bool get muted => _muted;
   static bool get speaking => _speaking;
   static double get level => _level;

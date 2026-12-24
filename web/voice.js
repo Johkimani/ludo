@@ -1,6 +1,9 @@
 (() => {
   const state = {
     joined: false,
+    signalingJoined: false,
+    signalingError: null,
+    signalingTimer: null,
     muted: false,
     clientId: null,
     peers: new Map(), // peerId -> { pc }
@@ -21,6 +24,8 @@
   function emit() {
     const detail = {
       joined: state.joined,
+      signalingJoined: state.signalingJoined,
+      signalingError: state.signalingError,
       muted: state.muted,
       peers: Array.from(state.peers.entries()).map(([id, entry]) => ({
         id,
@@ -309,13 +314,26 @@
     await ensureLocalStream();
     await loadRtcConfig();
     state.joined = true;
+    state.signalingJoined = false;
+    state.signalingError = null;
     send({ type: 'call_join' });
+    if (state.signalingTimer) clearTimeout(state.signalingTimer);
+    state.signalingTimer = setTimeout(() => {
+      state.signalingTimer = null;
+      if (state.joined && !state.signalingJoined) {
+        state.signalingError = 'No server acknowledgment; game WebSocket may be disconnected.';
+        emit();
+      }
+    }, 8000);
     emit();
     return true;
   }
 
   async function leave(notifyServer = true) {
     state.joined = false;
+    state.signalingJoined = false;
+    state.signalingError = null;
+    if (state.signalingTimer) { clearTimeout(state.signalingTimer); state.signalingTimer = null; }
     for (const peerId of Array.from(state.peers.keys())) closePeer(peerId);
     state.pendingIce.clear();
     if (state.localStream) {
@@ -338,6 +356,9 @@
   async function handleSignal(msg) {
     const type = msg.type;
     if (type === 'call_joined') {
+      state.signalingJoined = true;
+      state.signalingError = null;
+      if (state.signalingTimer) { clearTimeout(state.signalingTimer); state.signalingTimer = null; }
       const peers = Array.isArray(msg.peers) ? msg.peers : [];
       for (const peerId of peers) {
         if (peerId === state.clientId) continue;
@@ -368,5 +389,5 @@
     }
   }
 
-  window.ludoVoice = { join, leave, toggleMute, handleSignal, getState: () => ({ joined: state.joined, muted: state.muted, peers: Array.from(state.peers.keys()), level: state.level, speaking: state.speaking }) };
+  window.ludoVoice = { join, leave, toggleMute, handleSignal, getState: () => ({ joined: state.joined, signalingJoined: state.signalingJoined, signalingError: state.signalingError, muted: state.muted, peers: Array.from(state.peers.keys()), level: state.level, speaking: state.speaking, turnAvailable: state.turnAvailable }) };
 })();

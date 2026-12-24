@@ -1,6 +1,8 @@
 class VoiceCall {
   static bool get supported => false;
   static bool get joined => false;
+  static bool get signalingJoined => false;
+  static String? get signalingError => null;
   static bool get muted => false;
   static bool get speaking => false;
   static double get level => 0.0;
