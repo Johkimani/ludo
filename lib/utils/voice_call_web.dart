@@ -138,6 +138,20 @@ class VoiceCall {
     }
   }
 
+  static Future<bool> resync() async {
+    _ensureInit();
+    final JSAny? fn = _api?.getProperty('resync'.toJS);
+    if (fn == null || fn.isUndefinedOrNull) return false;
+    final result = (fn as JSFunction).callAsFunction(_api);
+    if (result == null || result.isUndefinedOrNull) return false;
+    try {
+      final JSBoolean value = await (result as JSPromise<JSBoolean>).toDart;
+      return value.toDart;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> leave() async {
     _ensureInit();
     final JSAny? fn = _api?.getProperty('leave'.toJS);

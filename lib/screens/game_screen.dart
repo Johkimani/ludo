@@ -33,6 +33,8 @@ class _GameScreenState extends State<GameScreen>
 
   Player? _announcedWinner;
   StreamSubscription<Map<String, dynamic>>? _callSub;
+  bool _wasSocketConnected = false;
+  Timer? _voiceResyncTimer;
 
   void _onPwaInstallChanged() {
     if (mounted) setState(() {});
@@ -114,6 +116,23 @@ class _GameScreenState extends State<GameScreen>
   void _onControllerChanged() {
     if (!mounted) return;
     _bindCallEvents();
+    // If the game socket dropped (background tab/network switch) and has
+    // reconnected, the server has dropped our call membership. Re-announce
+    // it shortly after reconnecting, once the automatic room re-join lands.
+    final bool socketConnected =
+        _controller.connectionStatus == OnlineConnectionStatus.connected;
+    if (socketConnected && !_wasSocketConnected && VoiceCall.joined) {
+      _voiceResyncTimer?.cancel();
+      _voiceResyncTimer = Timer(const Duration(milliseconds: 800), () {
+        if (mounted &&
+            _controller.isOnline &&
+            _controller.connectionStatus == OnlineConnectionStatus.connected &&
+            VoiceCall.joined) {
+          VoiceCall.resync();
+        }
+      });
+    }
+    _wasSocketConnected = socketConnected;
     if (!_controller.isOnline && VoiceCall.joined) {
       VoiceCall.leave();
     }
@@ -146,6 +165,7 @@ class _GameScreenState extends State<GameScreen>
 
   @override
   void dispose() {
+    _voiceResyncTimer?.cancel();
     _callSub?.cancel();
     if (VoiceCall.joined) {
       VoiceCall.leave();

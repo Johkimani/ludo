@@ -18,6 +18,7 @@
     speaking: false,
     rtcConfig: null,
     turnAvailable: false,
+    wakeLock: null,
   };
 
   const fallbackRtcConfig = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
@@ -47,6 +48,59 @@
 
   function send(msg) {
     try { window.ludoVoiceOnSend && window.ludoVoiceOnSend(JSON.stringify(msg)); } catch (_) {}
+  }
+
+  // Keep the call treated as active media while joined so browsers are less
+  // likely to suspend a backgrounded/hidden Ludo tab. The mic is only ever
+  // disabled by toggleMute(), hangup, or closing the page — never on hide.
+  function setMediaSession() {
+    try {
+      if (!('mediaSession' in navigator)) return;
+      if (state.joined) {
+        if (typeof MediaMetadata !== 'undefined' && !navigator.mediaSession.metadata) {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: 'Ludo voice call',
+            artist: 'Playing with friends',
+          });
+        }
+        navigator.mediaSession.playbackState = 'playing';
+        try {
+          navigator.mediaSession.setActionHandler('play', () => { if (state.muted) toggleMute(); });
+          navigator.mediaSession.setActionHandler('pause', () => { if (!state.muted) toggleMute(); });
+          navigator.mediaSession.setActionHandler('stop', () => { leave(true); });
+        } catch (_) {}
+      } else {
+        navigator.mediaSession.playbackState = 'none';
+        navigator.mediaSession.metadata = null;
+      }
+    } catch (_) {}
+  }
+
+  async function acquireWakeLock() {
+    try {
+      if (!state.joined || state.wakeLock || document.visibilityState !== 'visible') return;
+      if (!('wakeLock' in navigator)) return;
+      state.wakeLock = await navigator.wakeLock.request('screen');
+      state.wakeLock.addEventListener('release', () => { state.wakeLock = null; });
+    } catch (_) {}
+  }
+
+  async function releaseWakeLock() {
+    try {
+      if (state.wakeLock) await state.wakeLock.release();
+    } catch (_) {}
+    state.wakeLock = null;
+  }
+
+  function armSignalingTimeout() {
+    if (state.signalingTimer) clearTimeout(state.signalingTimer);
+    state.signalingTimer = setTimeout(() => {
+      state.signalingTimer = null;
+      if (state.joined && !state.signalingJoined) {
+        state.signalingError = 'No server acknowledgment; game WebSocket may be disconnected.';
+        emit();
+      }
+    }, 8000);
   }
 
   function ensureAudioEl(peerId) {
@@ -329,14 +383,25 @@
     state.signalingJoined = false;
     state.signalingError = null;
     send({ type: 'call_join' });
-    if (state.signalingTimer) clearTimeout(state.signalingTimer);
-    state.signalingTimer = setTimeout(() => {
-      state.signalingTimer = null;
-      if (state.joined && !state.signalingJoined) {
-        state.signalingError = 'No server acknowledgment; game WebSocket may be disconnected.';
-        emit();
-      }
-    }, 8000);
+    armSignalingTimeout();
+    setMediaSession();
+    acquireWakeLock();
+    emit();
+    return true;
+  }
+
+  // Re-announce call membership after the game WebSocket reconnects (for
+  // example after the phone/OS froze this tab in the background). The server
+  // drops call membership on disconnect, so without this the peer
+  // connections can never renegotiate again.
+  async function resync() {
+    if (!state.joined) return false;
+    state.signalingJoined = false;
+    state.signalingError = null;
+    send({ type: 'call_join' });
+    armSignalingTimeout();
+    setMediaSession();
+    acquireWakeLock();
     emit();
     return true;
   }
@@ -354,7 +419,9 @@
       state.localStream = null;
     }
     stopLevelMeter();
+    releaseWakeLock();
     if (notifyServer) send({ type: 'call_leave' });
+    setMediaSession();
     emit();
   }
 
@@ -403,5 +470,26 @@
     }
   }
 
-  window.ludoVoice = { join, leave, toggleMute, handleSignal, getState: () => ({ joined: state.joined, signalingJoined: state.signalingJoined, signalingError: state.signalingError, muted: state.muted, peers: Array.from(state.peers.keys()), connectedPeerCount: Array.from(state.peers.values()).filter(entry => entry.pc.connectionState === 'connected').length, mutedPeers: Array.from(state.remoteMuted.entries()).filter(([, muted]) => muted).map(([id]) => id), level: state.level, speaking: state.speaking, turnAvailable: state.turnAvailable }) };
+  // Switching tabs/apps must not mute the call: tracks stay enabled while
+  // hidden (only toggleMute/hangup/close changes that). On return, resume
+  // the meter context, re-apply the user's own mute choice, and reacquire
+  // the wake lock/media session.
+  document.addEventListener('visibilitychange', async () => {
+    if (!state.joined) return;
+    if (document.visibilityState === 'visible') {
+      try {
+        if (state.audioCtx && state.audioCtx.state === 'suspended') await state.audioCtx.resume();
+      } catch (_) {}
+      if (state.localStream) {
+        state.localStream.getAudioTracks().forEach(t => { t.enabled = !state.muted; });
+      }
+      setMediaSession();
+      acquireWakeLock();
+      emit();
+    } else {
+      setMediaSession();
+    }
+  });
+
+  window.ludoVoice = { join, leave, resync, toggleMute, handleSignal, getState: () => ({ joined: state.joined, signalingJoined: state.signalingJoined, signalingError: state.signalingError, muted: state.muted, peers: Array.from(state.peers.keys()), connectedPeerCount: Array.from(state.peers.values()).filter(entry => entry.pc.connectionState === 'connected').length, mutedPeers: Array.from(state.remoteMuted.entries()).filter(([, muted]) => muted).map(([id]) => id), level: state.level, speaking: state.speaking, turnAvailable: state.turnAvailable }) };
 })();

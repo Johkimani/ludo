@@ -16,6 +16,7 @@ class VoiceCall {
   static void addListener(void Function() listener) {}
   static void removeListener(void Function() listener) {}
   static Future<void> join(String clientId) async {}
+  static Future<bool> resync() async => false;
   static Future<void> leave() async {}
   static Future<void> toggleMute() async {}
   static Future<void> handleSignal(Map<String, dynamic> msg) async {}
