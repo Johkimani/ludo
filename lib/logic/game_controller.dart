@@ -152,6 +152,10 @@ class GameController extends ChangeNotifier {
   String? get onlineError => _onlineError;
   String? get onlineNotice => _onlineNotice;
   Map<String, dynamic>? get roomPreview => _roomPreview;
+  Stream<Map<String, dynamic>>? get onCallEvent => _multiplayerClient?.onCallEvent;
+  void sendMultiplayerMessage(Map<String, dynamic> message) {
+    _multiplayerClient?.send(message);
+  }
 
   bool get canLocalHumanInteract {
     if (!_isOnline) {

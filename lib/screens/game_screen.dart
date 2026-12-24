@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ludo_game/logic/board_coordinates.dart';
 import 'package:ludo_game/logic/game_controller.dart';
 import 'package:ludo_game/models/board_theme.dart';
@@ -5,6 +7,7 @@ import 'package:ludo_game/models/online_models.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/utils/pwa_install.dart';
+import 'package:ludo_game/utils/voice_call.dart';
 import 'package:ludo_game/widgets/dice_style_picker.dart';
 import 'package:ludo_game/widgets/ludo_board.dart';
 import 'package:ludo_game/widgets/online_room_dialog.dart';
@@ -29,8 +32,13 @@ class _GameScreenState extends State<GameScreen>
   );
 
   Player? _announcedWinner;
+  StreamSubscription<Map<String, dynamic>>? _callSub;
 
   void _onPwaInstallChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onVoiceChanged() {
     if (mounted) setState(() {});
   }
 
@@ -39,6 +47,9 @@ class _GameScreenState extends State<GameScreen>
     super.initState();
     _controller.addListener(_onControllerChanged);
     PwaInstall.addListener(_onPwaInstallChanged);
+    VoiceCall.addListener(_onVoiceChanged);
+    VoiceCall.setSend((msg) => _controller.sendMultiplayerMessage(msg));
+    _bindCallEvents();
     _controller.onOnlineError = (message) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -75,6 +86,10 @@ class _GameScreenState extends State<GameScreen>
 
   void _onControllerChanged() {
     if (!mounted) return;
+    _bindCallEvents();
+    if (!_controller.isOnline && VoiceCall.joined) {
+      VoiceCall.leave();
+    }
 
     final Player? winner = _controller.winner;
     if (winner != null && _announcedWinner != winner) {
@@ -94,8 +109,21 @@ class _GameScreenState extends State<GameScreen>
     setState(() {});
   }
 
+  void _bindCallEvents() {
+    final stream = _controller.onCallEvent;
+    if (stream == null || _callSub != null) return;
+    _callSub = stream.listen((msg) async {
+      await VoiceCall.handleSignal(msg);
+    });
+  }
+
   @override
   void dispose() {
+    _callSub?.cancel();
+    if (VoiceCall.joined) {
+      VoiceCall.leave();
+    }
+    VoiceCall.removeListener(_onVoiceChanged);
     _controller.removeListener(_onControllerChanged);
     PwaInstall.removeListener(_onPwaInstallChanged);
     _celebrationController.dispose();
@@ -815,6 +843,41 @@ class _GameScreenState extends State<GameScreen>
                     style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
                   ),
         actions: [
+          if (_controller.isOnline) ...[
+            IconButton(
+              tooltip: VoiceCall.joined ? 'Leave call' : 'Join voice call',
+              icon: Icon(
+                VoiceCall.joined ? Icons.call_end_rounded : Icons.call_rounded,
+              ),
+              onPressed: () async {
+                try {
+                  if (VoiceCall.joined) {
+                    await VoiceCall.leave();
+                  } else {
+                    final id = _controller.localClientId;
+                    if (id == null) return;
+                    VoiceCall.setSend((msg) => _controller.sendMultiplayerMessage(msg));
+                    await VoiceCall.join(id);
+                  }
+                } catch (e) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Voice call unavailable: $e')),
+                  );
+                }
+              },
+            ),
+            if (VoiceCall.joined)
+              IconButton(
+                tooltip: VoiceCall.muted ? 'Unmute' : 'Mute',
+                icon: Icon(
+                  VoiceCall.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                ),
+                onPressed: () async {
+                  await VoiceCall.toggleMute();
+                },
+              ),
+          ],
           TextButton.icon(
             onPressed: () => _showOnlineRoomDialog(),
             icon: Icon(

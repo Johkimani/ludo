@@ -1,0 +1,13 @@
+class VoiceCall {
+  static bool get supported => false;
+  static bool get joined => false;
+  static bool get muted => false;
+  static List<String> get peers => const [];
+  static void setSend(void Function(Map<String, dynamic> message) send) {}
+  static void addListener(void Function() listener) {}
+  static void removeListener(void Function() listener) {}
+  static Future<void> join(String clientId) async {}
+  static Future<void> leave() async {}
+  static Future<void> toggleMute() async {}
+  static Future<void> handleSignal(Map<String, dynamic> msg) async {}
+}

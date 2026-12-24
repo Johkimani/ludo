@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'ludo-pwa-v4';
+﻿const CACHE_NAME = 'ludo-pwa-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const CORE_ASSETS = [
   './flutter_bootstrap.js',
   './main.dart.js',
   './manifest.json',
+  './voice.js',
   './favicon.png',
   './icons/Icon-192.png',
   './icons/Icon-512.png',
@@ -67,6 +68,7 @@ const NETWORK_FIRST = new Set([
   '/sw.js',
   '/version.json',
   '/manifest.json',
+  '/voice.js',
 ]);
 
 self.addEventListener('install', (event) => {

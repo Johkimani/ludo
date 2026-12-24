@@ -34,6 +34,8 @@ class MultiplayerClient extends ChangeNotifier {
       StreamController<String>.broadcast();
   final StreamController<void> _leftRoomController =
       StreamController<void>.broadcast();
+  final StreamController<Map<String, dynamic>> _callEventController =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   MultiplayerClient({ChannelFactory? channelFactory})
       : _channelFactory = channelFactory ?? WebSocketChannel.connect;
@@ -50,6 +52,7 @@ class MultiplayerClient extends ChangeNotifier {
   Stream<String> get onNotice => _noticeController.stream;
   Stream<String> get onError => _errorController.stream;
   Stream<void> get onLeftRoom => _leftRoomController.stream;
+  Stream<Map<String, dynamic>> get onCallEvent => _callEventController.stream;
 
   Future<void> peekRoom({
     required String wsUrl,
@@ -190,6 +193,15 @@ class MultiplayerClient extends ChangeNotifier {
         _leftRoomController.add(null);
         notifyListeners();
         break;
+      case 'call_joined':
+      case 'call_peer_joined':
+      case 'call_peer_left':
+      case 'call_peer_muted':
+      case 'rtc_offer':
+      case 'rtc_answer':
+      case 'rtc_ice':
+        _callEventController.add(decoded);
+        break;
       case 'pong':
         break;
     }
@@ -286,6 +298,7 @@ class MultiplayerClient extends ChangeNotifier {
     _noticeController.close();
     _errorController.close();
     _leftRoomController.close();
+    _callEventController.close();
     super.dispose();
   }
 }

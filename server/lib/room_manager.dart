@@ -22,6 +22,7 @@ class RoomManager {
   final Random _rng;
   final Map<String, LudoRoom> _rooms = {};
   final Map<String, ClientSession> _sessions = {};
+  final Map<String, Set<String>> _roomCallMembers = {}; // roomCode -> clientIds
 
   RoomManager({Random? rng}) : _rng = rng ?? Random();
 
@@ -46,6 +47,7 @@ class RoomManager {
       (other) => other.roomCode == roomCode && other.clientId == clientId,
     );
     if (!hasNewerSession) {
+      _removeCallMember(roomCode, clientId, notify: true);
       _rooms[roomCode]?.handleDisconnect(clientId);
     }
   }
@@ -88,6 +90,20 @@ class RoomManager {
         return;
       case 'leave_room':
         _handleLeaveRoom(session);
+        return;
+      case 'call_join':
+        _handleCallJoin(session);
+        return;
+      case 'call_leave':
+        _handleCallLeave(session);
+        return;
+      case 'call_mute':
+        _handleCallMute(session, msg);
+        return;
+      case 'rtc_offer':
+      case 'rtc_answer':
+      case 'rtc_ice':
+        _handleRtcRelay(session, type, msg);
         return;
       default:
         _handleRoomAction(session, type, msg);
@@ -216,6 +232,7 @@ class RoomManager {
     session.roomCode = null;
     if (roomCode == null || clientId == null) return;
 
+    _removeCallMember(roomCode, clientId, notify: true);
     final LudoRoom? room = _rooms[roomCode];
     if (room == null) return;
 
@@ -223,6 +240,96 @@ class RoomManager {
     if (room.activeHumanSeats.isEmpty) {
       room.dispose();
       _rooms.remove(roomCode);
+      _roomCallMembers.remove(roomCode);
+    }
+  }
+
+  void _handleCallJoin(ClientSession session) {
+    final String? roomCode = session.roomCode;
+    final String? clientId = session.clientId;
+    if (roomCode == null || clientId == null) return;
+    final members = _roomCallMembers.putIfAbsent(roomCode, () => <String>{});
+    final List<String> existing = members.where((id) => id != clientId).toList();
+    members.add(clientId);
+
+    session.connection.sendJson({
+      'type': 'call_joined',
+      'roomCode': roomCode,
+      'clientId': clientId,
+      'peers': existing,
+    });
+    _broadcastToCallMembers(roomCode, {
+      'type': 'call_peer_joined',
+      'roomCode': roomCode,
+      'clientId': clientId,
+    }, exceptClientId: clientId);
+  }
+
+  void _handleCallLeave(ClientSession session) {
+    final String? roomCode = session.roomCode;
+    final String? clientId = session.clientId;
+    if (roomCode == null || clientId == null) return;
+    _removeCallMember(roomCode, clientId, notify: true);
+  }
+
+  void _handleCallMute(ClientSession session, Map<String, dynamic> msg) {
+    final String? roomCode = session.roomCode;
+    final String? clientId = session.clientId;
+    if (roomCode == null || clientId == null) return;
+    final bool muted = msg['muted'] == true;
+    _broadcastToCallMembers(roomCode, {
+      'type': 'call_peer_muted',
+      'roomCode': roomCode,
+      'clientId': clientId,
+      'muted': muted,
+    }, exceptClientId: clientId);
+  }
+
+  void _handleRtcRelay(ClientSession session, String type, Map<String, dynamic> msg) {
+    final String? roomCode = session.roomCode;
+    final String? clientId = session.clientId;
+    final String? toClientId = (msg['toClientId'] as String?)?.trim();
+    if (roomCode == null || clientId == null || toClientId == null || toClientId.isEmpty) return;
+    final Set<String>? members = _roomCallMembers[roomCode];
+    if (members == null || !members.contains(clientId) || !members.contains(toClientId)) return;
+
+    for (final entry in _sessions.entries) {
+      final s = entry.value;
+      if (s.roomCode == roomCode && s.clientId == toClientId) {
+        s.connection.sendJson({
+          'type': type,
+          'roomCode': roomCode,
+          'fromClientId': clientId,
+          'toClientId': toClientId,
+          if (msg['sdp'] != null) 'sdp': msg['sdp'],
+          if (msg['candidate'] != null) 'candidate': msg['candidate'],
+        });
+      }
+    }
+  }
+
+  void _removeCallMember(String roomCode, String clientId, {required bool notify}) {
+    final Set<String>? members = _roomCallMembers[roomCode];
+    if (members == null) return;
+    final bool removed = members.remove(clientId);
+    if (members.isEmpty) _roomCallMembers.remove(roomCode);
+    if (removed && notify) {
+      _broadcastToCallMembers(roomCode, {
+        'type': 'call_peer_left',
+        'roomCode': roomCode,
+        'clientId': clientId,
+      });
+    }
+  }
+
+  void _broadcastToCallMembers(String roomCode, Map<String, dynamic> payload, {String? exceptClientId}) {
+    final Set<String>? members = _roomCallMembers[roomCode];
+    if (members == null || members.isEmpty) return;
+    for (final session in _sessions.values) {
+      final String? cid = session.clientId;
+      if (session.roomCode == roomCode && cid != null && members.contains(cid) && cid != exceptClientId) {
+        session.connection.sendJson(payload);
+      }
     }
   }
 
