@@ -875,6 +875,11 @@ class _GameScreenState extends State<GameScreen>
                 }
               },
             ),
+            if (_controller.isOnline && !VoiceCall.supported)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4),
+                child: Icon(Icons.mic_off_rounded, color: Colors.grey),
+              ),
             if (VoiceCall.joined)
               IconButton(
                 tooltip: VoiceCall.muted ? 'Unmute' : 'Mute',
