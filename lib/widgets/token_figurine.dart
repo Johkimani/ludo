@@ -157,36 +157,27 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 
   /// Angle the sprite is rotated to look like it travels along the track.
+  /// Up rotates counter-clockwise (negative angle) so the sprite's head/body
+  /// lean into the upward direction, mirroring down's clockwise rotation.
   double _headingThetaFor(_TrackHeading h) {
     switch (h) {
       case _TrackHeading.right:
       case _TrackHeading.left:
         return 0.0;
       case _TrackHeading.down:
-      case _TrackHeading.up:
         return math.pi / 2;
+      case _TrackHeading.up:
+        return -math.pi / 2;
     }
   }
 
-  /// 1 = pivoted horizontally: for leftward travel, or up on side-view art.
+  /// 1 = pivoted horizontally: for leftward travel on side-view art.
   double _headingFlipFor(_TrackHeading h) {
     if (h == _TrackHeading.left) return 1.0;
-    if (h == _TrackHeading.up && _followsTrackHeading) return 1.0;
     return 0.0;
   }
 
   double _headingPitchFor(_TrackHeading h) {
-    if (widget.archetype == TokenArchetype.brawler) {
-      switch (h) {
-        case _TrackHeading.up:
-          return -0.58;
-        case _TrackHeading.down:
-          return 0.52;
-        case _TrackHeading.right:
-        case _TrackHeading.left:
-          return 0.0;
-      }
-    }
     switch (h) {
       case _TrackHeading.up:
         return 0.58;
@@ -297,13 +288,14 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 
   /// Styles with side-view artwork that can rotate directly along the track.
-  /// Front-facing robot, reaper and brawler use eased perspective heading cues.
+  /// Front-facing runner, robot, reaper and brawler use eased perspective
+  /// heading cues and stay upright on vertical tracks.
   bool get _followsTrackHeading {
     switch (widget.archetype) {
-      case TokenArchetype.runner:
       case TokenArchetype.headless:
       case TokenArchetype.dragon:
         return true;
+      case TokenArchetype.runner:
       case TokenArchetype.robot:
       case TokenArchetype.reaper:
       case TokenArchetype.brawler:
@@ -317,6 +309,7 @@ class _TokenFigurineState extends State<TokenFigurine>
   /// Front-facing art stays upright and signals direction with mirrored
   /// horizontal travel, depth pitch for vertical travel, and a light lean.
   bool get _usesFrontFacingHeading =>
+      widget.archetype == TokenArchetype.runner ||
       widget.archetype == TokenArchetype.robot ||
       widget.archetype == TokenArchetype.reaper ||
       widget.archetype == TokenArchetype.brawler;
@@ -332,6 +325,7 @@ class _TokenFigurineState extends State<TokenFigurine>
       case TokenArchetype.brawler:
         return 0.20;
       case TokenArchetype.runner:
+        return 0.20;
       case TokenArchetype.headless:
       case TokenArchetype.dragon:
       case TokenArchetype.classic:
