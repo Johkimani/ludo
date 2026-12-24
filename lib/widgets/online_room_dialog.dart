@@ -39,6 +39,7 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
   DiceStyle _preferredDiceStyle = DiceStyle.classic;
   bool _showServerConfig = false;
   bool _isSubmitting = false;
+  bool _joinSubmitted = false;
   String? _localValidationError;
   Timer? _peekDebounce;
 
@@ -81,6 +82,30 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
 
   void _onControllerUpdate() {
     if (!mounted) return;
+    // A joiner only needs to choose a seat/style/avatar once in setup. As
+    // soon as the server confirms the room snapshot, return to the board;
+    // seat/style/avatar changes remain available later from Lobby.
+    if (_joinSubmitted &&
+        widget.controller.isOnline &&
+        widget.controller.roomCode != null) {
+      _joinSubmitted = false;
+      final String roomCode = widget.controller.roomCode!;
+      final LudoColor? joinedColor = widget.controller.localPlayerColor;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              joinedColor == null
+                  ? 'Joined room $roomCode as a spectator. Tap Lobby anytime to change your seat or style.'
+                  : 'Joined room $roomCode as ${joinedColor.name.toUpperCase()}. Tap Lobby anytime to change your seat, token style, or avatar.',
+            ),
+          ),
+        );
+        Navigator.of(context).pop();
+      });
+      return;
+    }
     // If preview reports our selected color is already taken, auto-switch to first open color
     final preview = widget.controller.roomPreview;
     if (_isJoinMode && preview != null && preview['found'] == true) {
@@ -138,6 +163,7 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
 
     try {
       if (_isJoinMode) {
+        _joinSubmitted = true;
         await widget.controller.joinOnlineRoom(
           wsUrl: wsUrl,
           roomCode: code,
@@ -701,54 +727,100 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
           _sectionCard(
             child: Column(
               children: [
-                SwitchListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  activeThumbColor: const Color(0xFFFBBF24),
-                  title: const Text(
-                    'Double Dice',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
+                Material(
+                  color: Colors.transparent,
+                  child: SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    activeThumbColor: const Color(0xFFFBBF24),
+                    title: const Text(
+                      'Double Dice',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
                     ),
+                    value: ctrl.useDoubleDice,
+                    onChanged: ctrl.setUseDoubleDice,
                   ),
-                  value: ctrl.useDoubleDice,
-                  onChanged: ctrl.setUseDoubleDice,
                 ),
                 const Divider(height: 8, color: Colors.white12),
-                SwitchListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  activeThumbColor: const Color(0xFFFBBF24),
-                  title: const Text(
-                    'Must capture before home',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
+                Material(
+                  color: Colors.transparent,
+                  child: SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    activeThumbColor: const Color(0xFFFBBF24),
+                    title: const Text(
+                      'Must capture before home',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
                     ),
+                    value: ctrl.requireCaptureBeforeHome,
+                    onChanged: ctrl.setRequireCaptureBeforeHome,
                   ),
-                  value: ctrl.requireCaptureBeforeHome,
-                  onChanged: ctrl.setRequireCaptureBeforeHome,
                 ),
                 const Divider(height: 8, color: Colors.white12),
-                SwitchListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  activeThumbColor: const Color(0xFFFBBF24),
-                  title: const Text(
-                    'Bonus roll on home entry',
+                Material(
+                  color: Colors.transparent,
+                  child: SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    activeThumbColor: const Color(0xFFFBBF24),
+                    title: const Text(
+                      'Bonus roll on home entry',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                    value: ctrl.bonusRollOnHomeEntry,
+                    onChanged: ctrl.setBonusRollOnHomeEntry,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Bot Difficulty',
                     style: TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w700,
                       fontSize: 13,
                     ),
                   ),
-                  value: ctrl.bonusRollOnHomeEntry,
-                  onChanged: ctrl.setBonusRollOnHomeEntry,
                 ),
                 const SizedBox(height: 6),
+                SegmentedButton<BotDifficulty>(
+                  style: SegmentedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1E3A8A),
+                    foregroundColor: Colors.white70,
+                    selectedBackgroundColor: const Color(0xFFFBBF24),
+                    selectedForegroundColor: const Color(0xFF0F172A),
+                  ),
+                  segments: const [
+                    ButtonSegment(
+                      value: BotDifficulty.medium,
+                      label: Text('Medium'),
+                    ),
+                    ButtonSegment(
+                      value: BotDifficulty.hard,
+                      label: Text('Hard'),
+                    ),
+                    ButtonSegment(
+                      value: BotDifficulty.expert,
+                      label: Text('Expert'),
+                    ),
+                  ],
+                  selected: {ctrl.botDifficulty},
+                  onSelectionChanged: (s) => ctrl.setBotDifficulty(s.first),
+                ),
+                const SizedBox(height: 10),
                 SegmentedButton<GameSpeed>(
                   style: SegmentedButton.styleFrom(
                     backgroundColor: const Color(0xFF1E3A8A),
@@ -768,16 +840,20 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
                 ),
                 const Divider(height: 12, color: Colors.white12),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Dice Theme (All Players)',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12.5,
+                    const Expanded(
+                      child: Text(
+                        'Dice Theme (All Players)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     DiceStyleButton(
                       selected: ctrl.diceStyle,
                       onSelected: ctrl.setDiceStyle,
@@ -794,6 +870,7 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
               'Dice: ${ctrl.diceStyle.displayName}  •  '
               'Double Dice: ${ctrl.useDoubleDice ? "On" : "Off"}  •  '
               'Capture Before Home: ${ctrl.requireCaptureBeforeHome ? "On" : "Off"}  •  '
+              'Bot Difficulty: ${ctrl.botDifficulty.name.toUpperCase()}  •  '
               'Speed: ${ctrl.gameSpeed.name.toUpperCase()}',
               style: const TextStyle(color: Colors.white70, fontSize: 12),
             ),

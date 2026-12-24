@@ -165,7 +165,257 @@ Map<String, dynamic> _sampleSnapshot({
 
 void main() {
   group('Online GameController sync & turn enforcement', () {
-    test('enforces turn ownership and sends actions via MultiplayerClient', () async {
+    test(
+      'enforces turn ownership and sends actions via MultiplayerClient',
+      () async {
+        final fakeChannel = _FakeWebSocketChannel();
+        final sentMessages = <Map<String, dynamic>>[];
+        fakeChannel.outgoing.stream.listen((raw) {
+          sentMessages.add(jsonDecode(raw as String) as Map<String, dynamic>);
+        });
+
+        final client = MultiplayerClient(channelFactory: (_) => fakeChannel);
+        final controller = GameController(multiplayerClient: client);
+
+        await controller.joinOnlineRoom(
+          wsUrl: 'ws://localhost:8080/ws',
+          roomCode: 'K7M9P2',
+          playerName: 'Alex',
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(sentMessages.first['type'], 'join_room');
+        expect(sentMessages.first['roomCode'], 'K7M9P2');
+
+        // Snapshot where it is Red's turn, local player is Green.
+        fakeChannel.incoming.add(
+          jsonEncode(
+            _sampleSnapshot(yourColor: 'green', currentPlayerColor: 'red'),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(controller.isOnline, isTrue);
+        expect(controller.roomCode, 'K7M9P2');
+        expect(controller.canLocalHumanInteract, isFalse);
+        // Inactive Yellow seat tokens are hidden from allTokens (12 active tokens).
+        expect(controller.allTokens.length, 12);
+        expect(
+          controller.archetypeForColor(LudoColor.red),
+          TokenArchetype.dragon,
+        );
+
+        // Out-of-turn roll must not send roll_dice.
+        final int countBefore = sentMessages.length;
+        controller.rollDice();
+        expect(sentMessages.length, countBefore);
+
+        // Snapshot where it is Green's turn and Green can roll.
+        fakeChannel.incoming.add(
+          jsonEncode(
+            _sampleSnapshot(
+              yourColor: 'green',
+              currentPlayerColor: 'green',
+              hasRolledThisTurn: false,
+            ),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(controller.canLocalHumanInteract, isTrue);
+        controller.rollDice();
+        await Future<void>.delayed(Duration.zero);
+        expect(sentMessages.last['type'], 'roll_dice');
+
+        // Snapshot after rolling 4 -> Green taps token 0 -> sends move_token.
+        fakeChannel.incoming.add(
+          jsonEncode(
+            _sampleSnapshot(
+              yourColor: 'green',
+              currentPlayerColor: 'green',
+              hasRolledThisTurn: true,
+              diceValue: 4,
+            ),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        final greenToken0 = controller.players
+            .firstWhere((p) => p.color == LudoColor.green)
+            .tokens
+            .first;
+        controller.selectToken(greenToken0);
+        await Future<void>.delayed(Duration.zero);
+        expect(sentMessages.last['type'], 'move_token');
+        expect(sentMessages.last['tokenId'], 0);
+
+        // Leaving room restores local offline mode cleanly.
+        await controller.leaveOnlineRoom();
+        expect(controller.isOnline, isFalse);
+        expect(controller.allTokens.length, 16);
+
+        controller.dispose();
+      },
+    );
+
+    testWidgets(
+      'OnlineRoomDialog renders create/join and pre-filled room code',
+      (WidgetTester tester) async {
+        final fakeChannel = _FakeWebSocketChannel();
+        final client = MultiplayerClient(channelFactory: (_) => fakeChannel);
+        final controller = GameController(multiplayerClient: client);
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: OnlineRoomDialog(
+                controller: controller,
+                initialRoomCode: 'ABC123',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('PLAY WITH FRIENDS'), findsOneWidget);
+        expect(find.text('JOIN ROOM'), findsOneWidget);
+        expect(find.text('ABC123'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'OnlineRoomDialog shows live taken-seat indicator from peek_room',
+      (WidgetTester tester) async {
+        final fakeChannel = _FakeWebSocketChannel();
+        final client = MultiplayerClient(channelFactory: (_) => fakeChannel);
+        final controller = GameController(multiplayerClient: client);
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: OnlineRoomDialog(
+                controller: controller,
+                initialRoomCode: 'ABC123',
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        fakeChannel.incoming.add(
+          jsonEncode({
+            'type': 'room_preview',
+            'roomCode': 'ABC123',
+            'found': true,
+            'phase': 'lobby',
+            'seats': [
+              {
+                'color': 'red',
+                'taken': false,
+                'occupantName': 'Red',
+                'isBot': true,
+              },
+              {
+                'color': 'green',
+                'taken': false,
+                'occupantName': 'Green',
+                'isBot': true,
+              },
+              {
+                'color': 'yellow',
+                'taken': false,
+                'occupantName': 'Yellow',
+                'isBot': true,
+              },
+              {
+                'color': 'blue',
+                'taken': true,
+                'occupantName': 'Kim',
+                'isBot': false,
+              },
+            ],
+          }),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Live seat status'), findsOneWidget);
+        expect(find.text('BLUE · Kim'), findsOneWidget);
+        expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+      },
+    );
+
+    testWidgets('successful room join closes dialog back to the board', (
+      WidgetTester tester,
+    ) async {
+      // The dialog first opens a short-lived peek connection, then a fresh
+      // join connection. A single-subscription fake channel can't be reused.
+      final channels = <_FakeWebSocketChannel>[];
+      final client = MultiplayerClient(
+        channelFactory: (_) {
+          final channel = _FakeWebSocketChannel();
+          channels.add(channel);
+          return channel;
+        },
+      );
+      final controller = GameController(multiplayerClient: client);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(0.75)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: ElevatedButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => OnlineRoomDialog(
+                      controller: controller,
+                      // Four characters avoids the dialog's automatic
+                      // six-character room peek in this isolated test.
+                      initialRoomCode: 'ABC1',
+                    ),
+                  ),
+                  child: const Text('OPEN LOBBY'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('OPEN LOBBY'));
+      await tester.pumpAndSettle();
+      expect(find.text('PLAY WITH FRIENDS'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('JOIN ROOM'));
+      await tester.tap(find.text('JOIN ROOM'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(channels, isNotEmpty);
+      channels.last.incoming.add(
+        jsonEncode(_sampleSnapshot(phase: 'lobby', yourColor: 'green')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(controller.isOnline, isTrue);
+      expect(controller.localPlayerColor, LudoColor.green);
+      expect(find.text('PLAY WITH FRIENDS'), findsNothing);
+      expect(find.text('OPEN LOBBY'), findsOneWidget);
+    });
+
+    testWidgets('online host can choose bot difficulty in lobby', (
+      WidgetTester tester,
+    ) async {
       final fakeChannel = _FakeWebSocketChannel();
       final sentMessages = <Map<String, dynamic>>[];
       fakeChannel.outgoing.stream.listen((raw) {
@@ -174,137 +424,50 @@ void main() {
 
       final client = MultiplayerClient(channelFactory: (_) => fakeChannel);
       final controller = GameController(multiplayerClient: client);
+      addTearDown(controller.dispose);
 
       await controller.joinOnlineRoom(
         wsUrl: 'ws://localhost:8080/ws',
         roomCode: 'K7M9P2',
         playerName: 'Alex',
       );
-      await Future<void>.delayed(Duration.zero);
+      await tester.pump();
 
-      expect(sentMessages.first['type'], 'join_room');
-      expect(sentMessages.first['roomCode'], 'K7M9P2');
-
-      // Snapshot where it is Red's turn, local player is Green.
-      fakeChannel.incoming.add(jsonEncode(_sampleSnapshot(
-        yourColor: 'green',
-        currentPlayerColor: 'red',
-      )));
-      await Future<void>.delayed(Duration.zero);
-
-      expect(controller.isOnline, isTrue);
-      expect(controller.roomCode, 'K7M9P2');
-      expect(controller.canLocalHumanInteract, isFalse);
-      // Inactive Yellow seat tokens are hidden from allTokens (12 active tokens).
-      expect(controller.allTokens.length, 12);
-      expect(controller.archetypeForColor(LudoColor.red), TokenArchetype.dragon);
-
-      // Out-of-turn roll must not send roll_dice.
-      final int countBefore = sentMessages.length;
-      controller.rollDice();
-      expect(sentMessages.length, countBefore);
-
-      // Snapshot where it is Green's turn and Green can roll.
-      fakeChannel.incoming.add(jsonEncode(_sampleSnapshot(
-        yourColor: 'green',
-        currentPlayerColor: 'green',
-        hasRolledThisTurn: false,
-      )));
-      await Future<void>.delayed(Duration.zero);
-
-      expect(controller.canLocalHumanInteract, isTrue);
-      controller.rollDice();
-      await Future<void>.delayed(Duration.zero);
-      expect(sentMessages.last['type'], 'roll_dice');
-
-      // Snapshot after rolling 4 -> Green taps token 0 -> sends move_token.
-      fakeChannel.incoming.add(jsonEncode(_sampleSnapshot(
-        yourColor: 'green',
-        currentPlayerColor: 'green',
-        hasRolledThisTurn: true,
-        diceValue: 4,
-      )));
-      await Future<void>.delayed(Duration.zero);
-
-      final greenToken0 = controller.players
-          .firstWhere((p) => p.color == LudoColor.green)
-          .tokens
-          .first;
-      controller.selectToken(greenToken0);
-      await Future<void>.delayed(Duration.zero);
-      expect(sentMessages.last['type'], 'move_token');
-      expect(sentMessages.last['tokenId'], 0);
-
-      // Leaving room restores local offline mode cleanly.
-      await controller.leaveOnlineRoom();
-      expect(controller.isOnline, isFalse);
-      expect(controller.allTokens.length, 16);
-
-      controller.dispose();
-    });
-
-    testWidgets('OnlineRoomDialog renders create/join and pre-filled room code', (
-      WidgetTester tester,
-    ) async {
-      final fakeChannel = _FakeWebSocketChannel();
-      final client = MultiplayerClient(channelFactory: (_) => fakeChannel);
-      final controller = GameController(multiplayerClient: client);
-      addTearDown(controller.dispose);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: OnlineRoomDialog(
-              controller: controller,
-              initialRoomCode: 'ABC123',
-            ),
-          ),
-        ),
+      final String localClientId = controller.localClientId!;
+      final Map<String, dynamic> hostSnapshot = _sampleSnapshot(
+        phase: 'lobby',
+        yourColor: 'red',
       );
-      await tester.pumpAndSettle();
+      hostSnapshot['hostClientId'] = localClientId;
+      hostSnapshot['yourClientId'] = localClientId;
+      fakeChannel.incoming.add(jsonEncode(hostSnapshot));
+      await tester.pump();
+      expect(controller.isOnlineHost, isTrue);
 
-      expect(find.text('PLAY WITH FRIENDS'), findsOneWidget);
-      expect(find.text('JOIN ROOM'), findsOneWidget);
-      expect(find.text('ABC123'), findsOneWidget);
-    });
-
-    testWidgets('OnlineRoomDialog shows live taken-seat indicator from peek_room', (
-      WidgetTester tester,
-    ) async {
-      final fakeChannel = _FakeWebSocketChannel();
-      final client = MultiplayerClient(channelFactory: (_) => fakeChannel);
-      final controller = GameController(multiplayerClient: client);
-      addTearDown(controller.dispose);
-
+      sentMessages.clear();
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: OnlineRoomDialog(
-              controller: controller,
-              initialRoomCode: 'ABC123',
-            ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(0.75)),
+            child: child!,
           ),
+          home: Scaffold(body: OnlineRoomDialog(controller: controller)),
         ),
       );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
-      fakeChannel.incoming.add(jsonEncode({
-        'type': 'room_preview',
-        'roomCode': 'ABC123',
-        'found': true,
-        'phase': 'lobby',
-        'seats': [
-          {'color': 'red', 'taken': false, 'occupantName': 'Red', 'isBot': true},
-          {'color': 'green', 'taken': false, 'occupantName': 'Green', 'isBot': true},
-          {'color': 'yellow', 'taken': false, 'occupantName': 'Yellow', 'isBot': true},
-          {'color': 'blue', 'taken': true, 'occupantName': 'Kim', 'isBot': false},
-        ],
-      }));
-      await tester.pumpAndSettle();
+      expect(find.text('Bot Difficulty'), findsOneWidget);
+      await tester.ensureVisible(find.text('Expert'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Expert'));
+      await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('Live seat status'), findsOneWidget);
-      expect(find.text('BLUE · Kim'), findsOneWidget);
-      expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+      expect(sentMessages, isNotEmpty);
+      expect(sentMessages.last['type'], 'update_settings');
+      expect(sentMessages.last['botDifficulty'], 'expert');
     });
   });
 }
