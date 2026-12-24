@@ -11,6 +11,8 @@ class VoiceCall {
   static bool _initialized = false;
   static bool _joined = false;
   static bool _muted = false;
+  static bool _speaking = false;
+  static double _level = 0.0;
   static List<String> _peers = const [];
 
   static JSObject? get _api {
@@ -44,6 +46,9 @@ class VoiceCall {
           if (decoded is Map) {
             _joined = decoded['joined'] == true;
             _muted = decoded['muted'] == true;
+            _speaking = decoded['speaking'] == true;
+            final level = decoded['level'];
+            if (level is num) _level = level.toDouble();
             final peers = decoded['peers'];
             if (peers is List) {
               _peers = peers.map((e) => '$e').toList();
@@ -60,6 +65,8 @@ class VoiceCall {
   static bool get supported => _api != null;
   static bool get joined => _joined;
   static bool get muted => _muted;
+  static bool get speaking => _speaking;
+  static double get level => _level;
   static List<String> get peers => _peers;
 
   static void setSend(void Function(Map<String, dynamic> message) send) {

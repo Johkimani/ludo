@@ -6,6 +6,11 @@
     peers: new Map(), // peerId -> { pc, stream }
     localStream: null,
     audioEls: new Map(),
+    audioCtx: null,
+    analyser: null,
+    levelTimer: null,
+    level: 0,
+    speaking: false,
   };
 
   const rtcConfig = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
@@ -16,6 +21,8 @@
       muted: state.muted,
       peers: Array.from(state.peers.keys()),
       audioEnabled: !!state.localStream,
+      level: state.level,
+      speaking: state.speaking,
     };
     try { window.ludoVoiceOnState && window.ludoVoiceOnState(JSON.stringify(detail)); } catch (_) {}
   }
@@ -51,10 +58,50 @@
     }
   }
 
+  function stopLevelMeter() {
+    if (state.levelTimer) { clearInterval(state.levelTimer); state.levelTimer = null; }
+    if (state.audioCtx) { try { state.audioCtx.close(); } catch (_) {} state.audioCtx = null; }
+    state.analyser = null;
+    state.level = 0;
+    state.speaking = false;
+  }
+
+  function startLevelMeter(stream) {
+    stopLevelMeter();
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      state.audioCtx = new Ctx();
+      if (state.audioCtx.state === 'suspended') { try { state.audioCtx.resume(); } catch (_) {} }
+      const source = state.audioCtx.createMediaStreamSource(stream);
+      state.analyser = state.audioCtx.createAnalyser();
+      state.analyser.fftSize = 512;
+      source.connect(state.analyser);
+      const data = new Uint8Array(state.analyser.frequencyBinCount);
+      state.levelTimer = setInterval(() => {
+        if (!state.analyser) return;
+        state.analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) {
+          const v = (data[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        state.level = Math.min(1, rms * 4);
+        const speaking = !state.muted && state.level > 0.06;
+        if (speaking !== state.speaking || Math.abs(state.level) >= 0) {
+          state.speaking = speaking;
+          emit();
+        }
+      }, 120);
+    } catch (_) {}
+  }
+
   async function ensureLocalStream() {
     if (state.localStream) return state.localStream;
     state.localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
     state.localStream.getAudioTracks().forEach(t => { t.enabled = !state.muted; });
+    startLevelMeter(state.localStream);
     return state.localStream;
   }
 
@@ -139,6 +186,7 @@
       state.localStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
       state.localStream = null;
     }
+    stopLevelMeter();
     if (notifyServer) send({ type: 'call_leave' });
     emit();
   }
@@ -181,5 +229,5 @@
     }
   }
 
-  window.ludoVoice = { join, leave, toggleMute, handleSignal, getState: () => ({ joined: state.joined, muted: state.muted, peers: Array.from(state.peers.keys()) }) };
+  window.ludoVoice = { join, leave, toggleMute, handleSignal, getState: () => ({ joined: state.joined, muted: state.muted, peers: Array.from(state.peers.keys()), level: state.level, speaking: state.speaking }) };
 })();

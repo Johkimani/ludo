@@ -845,9 +845,18 @@ class _GameScreenState extends State<GameScreen>
         actions: [
           if (_controller.isOnline) ...[
             IconButton(
-              tooltip: VoiceCall.joined ? 'Leave call' : 'Join voice call',
+              tooltip: VoiceCall.joined
+                  ? (VoiceCall.peers.isEmpty
+                      ? 'Leave call (waiting for others)'
+                      : 'Leave call (${VoiceCall.peers.length} connected)')
+                  : 'Join voice call',
               icon: Icon(
                 VoiceCall.joined ? Icons.call_end_rounded : Icons.call_rounded,
+                color: VoiceCall.joined
+                    ? (VoiceCall.peers.isNotEmpty
+                        ? Colors.greenAccent
+                        : Colors.amberAccent)
+                    : null,
               ),
               onPressed: () async {
                 try {
@@ -870,8 +879,27 @@ class _GameScreenState extends State<GameScreen>
             if (VoiceCall.joined)
               IconButton(
                 tooltip: VoiceCall.muted ? 'Unmute' : 'Mute',
-                icon: Icon(
-                  VoiceCall.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                icon: AnimatedContainer(
+                  duration: const Duration(milliseconds: 120),
+                  padding: EdgeInsets.all(VoiceCall.speaking ? 4 : 0),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: VoiceCall.speaking
+                        ? [
+                            BoxShadow(
+                              color: Colors.lightGreenAccent.withValues(alpha: 0.9),
+                              blurRadius: 10 + (VoiceCall.level * 10),
+                              spreadRadius: 1 + (VoiceCall.level * 3),
+                            ),
+                          ]
+                        : const [],
+                  ),
+                  child: Icon(
+                    VoiceCall.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                    color: VoiceCall.muted
+                        ? Colors.redAccent
+                        : (VoiceCall.speaking ? Colors.lightGreenAccent : null),
+                  ),
                 ),
                 onPressed: () async {
                   await VoiceCall.toggleMute();
