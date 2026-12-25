@@ -14,6 +14,7 @@ import 'package:ludo_game/widgets/online_room_dialog.dart';
 import 'package:ludo_game/widgets/player_avatar_widget.dart';
 import 'package:ludo_game/widgets/player_hud_card.dart';
 import 'package:ludo_game/widgets/token_style_picker.dart';
+import 'package:ludo_game/widgets/winner_card_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GameScreen extends StatefulWidget {
@@ -183,47 +184,22 @@ class _GameScreenState extends State<GameScreen>
   }
 
   Future<void> _showWinnerDialog(Player winner) async {
-    final Color winnerColor = BoardCoordinates.primaryColor(winner.color);
-
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
+      barrierColor: Colors.black.withValues(alpha: 0.72),
       builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: Row(
-            children: [
-              Icon(Icons.emoji_events_rounded, color: winnerColor, size: 28),
-              const SizedBox(width: 10),
-              Text(
-                '${winner.name} Wins!',
-                style: TextStyle(
-                  color: winnerColor,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            'All 4 ${winner.name} tokens reached the home triangle! Ready for another round?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('View Board'),
-            ),
-            if (!_controller.isOnline || _controller.isOnlineHost)
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: winnerColor),
-                onPressed: () {
-                  Navigator.of(dialogContext).pop();
-                  _controller.resetGame();
-                },
-                child: const Text('Play Again'),
-              ),
-          ],
+        return WinnerCardDialog(
+          winner: winner,
+          players: _controller.players,
+          canRestart: !_controller.isOnline || _controller.isOnlineHost,
+          isOnline: _controller.isOnline,
+          localPlayerColor: _controller.localPlayerColor,
+          onViewBoard: () => Navigator.of(dialogContext).pop(),
+          onPlayAgain: () {
+            Navigator.of(dialogContext).pop();
+            _controller.resetGame();
+          },
         );
       },
     );
@@ -1060,54 +1036,122 @@ class _GameScreenState extends State<GameScreen>
                           animation: _celebrationController,
                           builder: (context, child) {
                             final double pulse =
-                                0.97 + 0.03 * _celebrationController.value;
+                                0.98 + 0.02 * _celebrationController.value;
                             return Transform.scale(scale: pulse, child: child);
                           },
                           child: Container(
                             width: double.infinity,
                             margin: const EdgeInsets.only(bottom: 8),
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
+                              horizontal: 10,
+                              vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: BoardCoordinates.primaryColor(
-                                winner.color,
-                              ).withValues(alpha: 0.16),
+                              gradient: const LinearGradient(
+                                colors: [
+                                  Color(0xFF102A6E),
+                                  Color(0xFF1E40AF),
+                                  Color(0xFF0F2557),
+                                ],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
-                                color: BoardCoordinates.primaryColor(
-                                  winner.color,
-                                ),
-                                width: 1.6,
+                                color: const Color(0xFFFFD54F),
+                                width: 1.8,
                               ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFFFFC107)
+                                      .withValues(alpha: 0.35),
+                                  blurRadius: 10,
+                                  spreadRadius: 0.5,
+                                ),
+                              ],
                             ),
                             child: Row(
                               children: [
-                                Icon(
-                                  Icons.emoji_events_rounded,
-                                  color: BoardCoordinates.primaryColor(
-                                    winner.color,
-                                  ),
+                                PlayerAvatarBadge(
+                                  avatar: winner.avatar,
+                                  color: winner.color,
+                                  isBot: winner.isBot,
+                                  size: 28,
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: Text(
-                                    '${winner.name} won the match!',
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.emoji_events_rounded,
+                                        color: Color(0xFFFFD54F),
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Flexible(
+                                        child: Text(
+                                          '${winner.name} — CHAMPION',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 13,
+                                            letterSpacing: 0.4,
+                                            color: Color(0xFFFFF8E1),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: const Color(0xFFFFD54F),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: () => _showWinnerDialog(winner),
+                                  icon: const Icon(
+                                    Icons.workspace_premium_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'Card',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w800,
-                                      color: BoardCoordinates.primaryColor(
-                                        winner.color,
-                                      ),
+                                      fontSize: 12,
                                     ),
                                   ),
                                 ),
                                 if (!_controller.isOnline ||
-                                    _controller.isOnlineHost)
-                                  TextButton(
+                                    _controller.isOnlineHost) ...[
+                                  const SizedBox(width: 4),
+                                  FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xFFFFC107),
+                                      foregroundColor: const Color(0xFF102A6E),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
                                     onPressed: _controller.resetGame,
-                                    child: const Text('New Game'),
+                                    child: const Text(
+                                      'New Game',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 12,
+                                      ),
+                                    ),
                                   ),
+                                ],
                               ],
                             ),
                           ),
