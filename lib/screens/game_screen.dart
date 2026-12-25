@@ -878,22 +878,65 @@ class _GameScreenState extends State<GameScreen>
                         runSpacing: 6,
                         children: [
                           for (final p in _controller.players.where((p) => p.isActive))
-                            ChoiceChip(
-                              label: Text(p.name),
-                              selected: selectedSender == p.color,
-                              selectedColor: BoardCoordinates.primaryColor(p.color),
-                              labelStyle: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: selectedSender == p.color
+                            Builder(
+                              builder: (context) {
+                                final bool isSelected = selectedSender == p.color;
+                                final Color teamColor =
+                                    BoardCoordinates.primaryColor(p.color);
+                                final Color textColor = isSelected
                                     ? (p.color == LudoColor.yellow
                                           ? const Color(0xFF0F172A)
                                           : Colors.white)
-                                    : Colors.white70,
-                              ),
-                              backgroundColor: Colors.white12,
-                              onSelected: (_) {
-                                setSheetState(() => selectedSender = p.color);
+                                    : Colors.white;
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(999),
+                                  onTap: () {
+                                    setSheetState(() => selectedSender = p.color);
+                                  },
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 140),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? teamColor
+                                          : const Color(0xFF1E293B),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? Colors.white
+                                            : teamColor.withValues(alpha: 0.75),
+                                        width: isSelected ? 1.8 : 1.2,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: isSelected
+                                                ? textColor
+                                                : teamColor,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          p.name,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: textColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
                               },
                             ),
                         ],
