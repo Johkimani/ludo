@@ -129,12 +129,31 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 
   bool get _showBrawlerDirectionMarker {
-    // Timber Cat's front-facing art reads clearly left/right, but up/down is
-    // ambiguous on a flat sprite. Show a clear travel cue on vertical tracks.
+    // Timber Cat now has a dedicated back-view sprite when moving up.
+    // Keep the high-contrast travel cue only for the downward front-facing run.
     return widget.archetype == TokenArchetype.brawler &&
         widget.stepIndex >= 0 &&
         widget.stepIndex < 56 &&
-        (_heading == _TrackHeading.up || _heading == _TrackHeading.down);
+        _heading == _TrackHeading.down;
+  }
+
+  String? get _backAssetPath {
+    switch (widget.archetype) {
+      case TokenArchetype.runner:
+        return 'assets/tokens/back/runner_back.png';
+      case TokenArchetype.robot:
+        return 'assets/tokens/back/robot_back.png';
+      case TokenArchetype.reaper:
+        return 'assets/tokens/back/reaper_back.png';
+      case TokenArchetype.brawler:
+        return 'assets/tokens/back/brawler_back.png';
+      case TokenArchetype.classic:
+      case TokenArchetype.dragon:
+      case TokenArchetype.ufo:
+      case TokenArchetype.headless:
+      case TokenArchetype.starfish:
+        return null;
+    }
   }
 
   _TrackHeading _headingBetweenSteps(int fromStep, int toStep) {
@@ -178,11 +197,15 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 
   double _headingPitchFor(_TrackHeading h) {
+    // With Flutter's perspective entry (3, 2) = +0.0015, negative rotateX
+    // pushes the top (head) away into the screen for a true forward lean when
+    // traveling up; positive rotateX brings the top toward the camera when
+    // traveling down.
     switch (h) {
       case _TrackHeading.up:
-        return 0.58;
+        return _backAssetPath != null ? -0.18 : -0.34;
       case _TrackHeading.down:
-        return -0.52;
+        return 0.16;
       case _TrackHeading.right:
       case _TrackHeading.left:
         return 0.0;
@@ -827,6 +850,107 @@ class _TokenFigurineState extends State<TokenFigurine>
     );
   }
 
+  Widget _buildBackViewSprite({
+    required String assetPath,
+    required double cycleT,
+    required double attackT,
+    required double pulseT,
+    required Color teamColor,
+  }) {
+    final bool isAttacking = attackT > 0 && attackT < 1;
+    final bool isReaper = widget.archetype == TokenArchetype.reaper;
+    final bool isMech = widget.archetype == TokenArchetype.robot;
+
+    double bobY = 0.0;
+    double swayAngle = 0.0;
+    double scaleX = 1.0;
+    double scaleY = 1.0;
+
+    if (_isStepping) {
+      final double phase = cycleT * math.pi * 2;
+      final double swing = math.sin(phase);
+      final double bounce = 0.5 + 0.5 * math.cos(phase * 2);
+      if (isReaper) {
+        swayAngle = 0.065 * swing;
+        bobY = -widget.size * 0.025 * bounce;
+      } else {
+        // Distinct left-right weight transfer and vertical stride bob from behind
+        swayAngle = (isMech ? 0.085 : 0.11) * swing;
+        bobY = -widget.size * (isMech ? 0.055 : 0.08) * bounce;
+        scaleY = 1.0 + 0.05 * bounce - 0.03 * (1.0 - bounce);
+        scaleX = 1.0 - 0.03 * bounce + 0.02 * (1.0 - bounce);
+      }
+    } else if (isAttacking) {
+      final double strike = math.sin(attackT * math.pi);
+      bobY = -widget.size * 0.08 * strike;
+      swayAngle = 0.18 * math.sin(attackT * math.pi * 2);
+      scaleX = 1.0 + 0.14 * strike;
+      scaleY = 1.0 + 0.14 * strike;
+    } else if (widget.isMovable) {
+      bobY = -widget.size * 0.025 * pulseT;
+      scaleX = 1.0 + 0.04 * pulseT;
+      scaleY = 1.0 + 0.04 * pulseT;
+    }
+
+    return Transform.translate(
+      offset: Offset(0, bobY),
+      child: Transform(
+        alignment: Alignment.bottomCenter,
+        transform: Matrix4.identity()
+          ..rotateZ(swayAngle)
+          ..scaleByDouble(scaleX, scaleY, 1.0, 1.0),
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            Image.asset(
+              assetPath,
+              width: widget.size,
+              height: widget.size,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (_, _, _) => Image.asset(
+                widget.archetype.assetPath!,
+                width: widget.size,
+                height: widget.size,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => _ClassicPawn(
+                  color: teamColor,
+                  size: widget.size * 0.9,
+                  isMovable: widget.isMovable,
+                  pulseT: pulseT,
+                ),
+              ),
+            ),
+            if (isMech && _isStepping)
+              Positioned(
+                top: widget.size * 0.36,
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: (0.65 + 0.3 * math.sin(cycleT * math.pi * 4))
+                        .clamp(0.0, 1.0),
+                    child: Container(
+                      width: widget.size * 0.22,
+                      height: widget.size * 0.14,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFFE0F2FE), Color(0xFF0EA5E9)],
+                        ),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0xFF38BDF8), blurRadius: 10),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildCharacterBody({
     required double cycleT,
     required double attackT,
@@ -834,6 +958,19 @@ class _TokenFigurineState extends State<TokenFigurine>
     required Color teamColor,
   }) {
     final bool isAttacking = attackT > 0 && attackT < 1;
+
+    // On upward vertical tracks (Blue's arm & Red's side), show dedicated
+    // rear-view artwork so humanoid tokens literally face away/upward.
+    final String? backAsset = _backAssetPath;
+    if (_heading == _TrackHeading.up && backAsset != null) {
+      return _buildBackViewSprite(
+        assetPath: backAsset,
+        cycleT: cycleT,
+        attackT: attackT,
+        pulseT: pulseT,
+        teamColor: teamColor,
+      );
+    }
 
     switch (widget.archetype) {
       case TokenArchetype.runner:
@@ -1290,8 +1427,8 @@ class _TokenFigurineState extends State<TokenFigurine>
               ? (dirX * 0.14 + legacyBank)
               : legacyBank * 0.60;
           final double perspectivePitchX = _heading == _TrackHeading.up
-              ? 0.34
-              : (_heading == _TrackHeading.down ? -0.18 : 0.0);
+              ? -0.22
+              : (_heading == _TrackHeading.down ? 0.16 : 0.0);
           final double depthScale = _heading == _TrackHeading.up
               ? 0.93
               : (_heading == _TrackHeading.down ? 1.04 : 1.0);

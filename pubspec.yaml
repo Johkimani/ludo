@@ -63,6 +63,7 @@ flutter:
   assets:
     - assets/tokens/
     - assets/tokens/parts/
+    - assets/tokens/back/
     - assets/avatars/
     - assets/boards/
 

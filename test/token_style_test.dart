@@ -248,4 +248,45 @@ void main() {
       expect(avatar, PlayerAvatar.stormRider);
     },
   );
+
+  testWidgets(
+    'Humanoid tokens use dedicated back-view sprites on upward tracks',
+    (WidgetTester tester) async {
+      final expectedBackAssets = {
+        TokenArchetype.runner: 'assets/tokens/back/runner_back.png',
+        TokenArchetype.robot: 'assets/tokens/back/robot_back.png',
+        TokenArchetype.reaper: 'assets/tokens/back/reaper_back.png',
+        TokenArchetype.brawler: 'assets/tokens/back/brawler_back.png',
+      };
+
+      for (final entry in expectedBackAssets.entries) {
+        // Red stepIndex 6 is (4,6) -> (3,6): upward vertical track.
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: TokenFigurine(
+                archetype: entry.key,
+                color: LudoColor.red,
+                size: 64,
+                stepIndex: 6,
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+
+        final images = tester.widgetList<Image>(find.byType(Image));
+        final usesBackAsset = images.any(
+          (img) =>
+              img.image is AssetImage &&
+              (img.image as AssetImage).assetName == entry.value,
+        );
+        expect(
+          usesBackAsset,
+          isTrue,
+          reason: '${entry.key.name} should render ${entry.value} when moving up',
+        );
+      }
+    },
+  );
 }
