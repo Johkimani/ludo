@@ -302,9 +302,10 @@ class _TokenFigurineState extends State<TokenFigurine>
     }
   }
 
-  /// Keep every character upright on vertical tracks so none lay sideways on
-  /// their nose or back. Side-view horses mirror cleanly left/right.
-  bool get _followsTrackHeading => false;
+  /// Side-view horse (No-Head Ned) rotates cleanly along the track so its
+  /// nose always points in the direction of travel. All other characters stay
+  /// upright using perspective pitch and/or dedicated back-view sprites.
+  bool get _followsTrackHeading => widget.archetype == TokenArchetype.headless;
 
   /// Upright art uses eased perspective pitch for vertical travel and yaw/lean
   /// for horizontal travel.
@@ -313,8 +314,7 @@ class _TokenFigurineState extends State<TokenFigurine>
       widget.archetype == TokenArchetype.robot ||
       widget.archetype == TokenArchetype.reaper ||
       widget.archetype == TokenArchetype.brawler ||
-      widget.archetype == TokenArchetype.dragon ||
-      widget.archetype == TokenArchetype.headless;
+      widget.archetype == TokenArchetype.dragon;
 
   double get _frontFacingYawAmount => _usesFrontFacingHeading ? 0.56 : 0.0;
 
@@ -1389,28 +1389,26 @@ class _TokenFigurineState extends State<TokenFigurine>
 
         Matrix4 bodyTransform = Matrix4.identity()..setEntry(3, 2, 0.0015);
         if (followsTrack) {
+          // Rotate cleanly onto the exact track heading so No-Head Ned's nose
+          // always points forward (up on vertical upward tracks, down on
+          // downward tracks). Use a clean 2D scaleX mirror for leftward travel
+          // instead of rotateY so corner turns never invert or collapse.
+          final double mirrorX = _heading == _TrackHeading.left ? -1.0 : 1.0;
           bodyTransform
             ..rotateZ(_currentTheta + runLean + turnBank)
-            ..rotateY(math.pi * _currentFlip);
+            ..scaleByDouble(mirrorX, 1.0, 1.0, 1.0);
         } else if (_usesFrontFacingHeading) {
-          // Keep the front-facing robot and reaper upright. A mirrored pose
-          // distinguishes left from right; a restrained perspective pitch
-          // distinguishes up from down without making either look toppled.
+          // Keep upright characters grounded. Timber Cat's artwork has an
+          // inherent left gaze, so mirror on right.
           final double directionLean =
               (_currentPerspectiveYaw / _frontFacingYawAmount) *
                   _frontFacingLeanAmount +
               turnBank;
-          // Timber Cat's artwork has an inherent left gaze, so mirror on right.
-          // No-Head Ned's side-view horse faces right, so mirror on left.
           final bool mirrorBrawler =
               widget.archetype == TokenArchetype.brawler &&
               _heading == _TrackHeading.right;
-          final bool mirrorHeadless =
-              widget.archetype == TokenArchetype.headless &&
-              _heading == _TrackHeading.left;
           final double facingScale =
-              (mirrorBrawler || mirrorHeadless ? -1.0 : 1.0) *
-              _currentDepthScale;
+              (mirrorBrawler ? -1.0 : 1.0) * _currentDepthScale;
           bodyTransform
             ..rotateX(_currentPerspectivePitch)
             ..rotateY(_currentPerspectiveYaw)
