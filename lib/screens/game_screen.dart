@@ -116,10 +116,15 @@ class _GameScreenState extends State<GameScreen>
       'assets/tokens/back/robot_back.png',
       'assets/tokens/back/reaper_back.png',
       'assets/tokens/back/brawler_back.png',
+      'assets/tokens/back/dragon_back.png',
       'assets/tokens/runner.png',
       'assets/tokens/robot.png',
       'assets/tokens/reaper.png',
       'assets/tokens/brawler.png',
+      'assets/tokens/dragon.png',
+      'assets/tokens/ufo.png',
+      'assets/tokens/headless.png',
+      'assets/tokens/starfish.png',
     ];
     for (final path in assetsToPrecache) {
       precacheImage(AssetImage(path), context);

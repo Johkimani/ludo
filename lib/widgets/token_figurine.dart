@@ -138,8 +138,9 @@ class _TokenFigurineState extends State<TokenFigurine>
         return 'assets/tokens/back/reaper_back.png';
       case TokenArchetype.brawler:
         return 'assets/tokens/back/brawler_back.png';
-      case TokenArchetype.classic:
       case TokenArchetype.dragon:
+        return 'assets/tokens/back/dragon_back.png';
+      case TokenArchetype.classic:
       case TokenArchetype.ufo:
       case TokenArchetype.headless:
       case TokenArchetype.starfish:
@@ -302,13 +303,13 @@ class _TokenFigurineState extends State<TokenFigurine>
   }
 
   /// Styles with side-view artwork that can rotate directly along the track.
-  /// Front-facing runner, robot, reaper and brawler use eased perspective
-  /// heading cues and stay upright on vertical tracks.
+  /// Fire Drake, runner, robot, reaper, and brawler stay upright on vertical
+  /// tracks so they never lay sideways on their nose/back.
   bool get _followsTrackHeading {
     switch (widget.archetype) {
       case TokenArchetype.headless:
-      case TokenArchetype.dragon:
         return true;
+      case TokenArchetype.dragon:
       case TokenArchetype.runner:
       case TokenArchetype.robot:
       case TokenArchetype.reaper:
@@ -320,13 +321,14 @@ class _TokenFigurineState extends State<TokenFigurine>
     }
   }
 
-  /// Front-facing art stays upright and signals direction with mirrored
-  /// horizontal travel, depth pitch for vertical travel, and a light lean.
+  /// Upright art uses eased perspective pitch for vertical travel and yaw/lean
+  /// for horizontal travel.
   bool get _usesFrontFacingHeading =>
       widget.archetype == TokenArchetype.runner ||
       widget.archetype == TokenArchetype.robot ||
       widget.archetype == TokenArchetype.reaper ||
-      widget.archetype == TokenArchetype.brawler;
+      widget.archetype == TokenArchetype.brawler ||
+      widget.archetype == TokenArchetype.dragon;
 
   double get _frontFacingYawAmount => _usesFrontFacingHeading ? 0.56 : 0.0;
 
@@ -853,6 +855,7 @@ class _TokenFigurineState extends State<TokenFigurine>
     final bool isAttacking = attackT > 0 && attackT < 1;
     final bool isReaper = widget.archetype == TokenArchetype.reaper;
     final bool isMech = widget.archetype == TokenArchetype.robot;
+    final bool isDragon = widget.archetype == TokenArchetype.dragon;
 
     double bobY = 0.0;
     double swayAngle = 0.0;
@@ -866,6 +869,11 @@ class _TokenFigurineState extends State<TokenFigurine>
       if (isReaper) {
         swayAngle = 0.065 * swing;
         bobY = -widget.size * 0.025 * bounce;
+      } else if (isDragon) {
+        // Wing-beat pulse from behind: wings stretch wide on downstroke, lift narrow on upstroke
+        swayAngle = 0.045 * swing;
+        scaleX = 1.0 + 0.10 * (-swing);
+        scaleY = 1.0 - 0.06 * (-swing);
       } else {
         // Distinct left-right weight transfer and vertical stride bob from behind
         swayAngle = (isMech ? 0.085 : 0.11) * swing;
@@ -1299,18 +1307,42 @@ class _TokenFigurineState extends State<TokenFigurine>
           offset: Offset(0, hoverY),
           child: Transform.rotate(
             angle: bankTilt,
-            child: Image.asset(
-              widget.archetype.assetPath!,
-              width: widget.size,
-              height: widget.size,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.medium,
-              errorBuilder: (_, _, _) => _ClassicPawn(
-                color: teamColor,
-                size: widget.size,
-                isMovable: widget.isMovable,
-                pulseT: pulseT,
-              ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                if (_isStepping)
+                  Positioned(
+                    bottom: widget.size * 0.12,
+                    child: IgnorePointer(
+                      child: Container(
+                        width: widget.size * 0.44,
+                        height: widget.size * 0.14,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          color: const Color(0xFF38BDF8).withValues(alpha: 0.42),
+                          boxShadow: const [
+                            BoxShadow(color: Color(0xFF38BDF8), blurRadius: 8),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                Image.asset(
+                  widget.archetype.assetPath!,
+                  width: widget.size,
+                  height: widget.size,
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                  errorBuilder: (_, _, _) => _ClassicPawn(
+                    color: teamColor,
+                    size: widget.size,
+                    isMovable: widget.isMovable,
+                    pulseT: pulseT,
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -1448,11 +1480,13 @@ class _TokenFigurineState extends State<TokenFigurine>
           final double depthScale = _heading == _TrackHeading.up
               ? 0.93
               : (_heading == _TrackHeading.down ? 1.04 : 1.0);
+          final bool shouldMirrorX =
+              flipX && widget.archetype != TokenArchetype.ufo;
           bodyTransform
             ..rotateX(perspectivePitchX)
             ..rotateZ(sprintLeanZ)
             ..scaleByDouble(
-              (flipX ? -1.0 : 1.0) * depthScale,
+              (shouldMirrorX ? -1.0 : 1.0) * depthScale,
               depthScale,
               1.0,
               1.0,
