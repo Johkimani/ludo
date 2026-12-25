@@ -472,6 +472,9 @@ class RoomManager {
       case 'reset_game':
         error = room.resetGame(clientId);
         break;
+      case 'rematch_ready':
+        error = room.toggleRematchReady(clientId);
+        break;
       case 'roll_dice':
         error = room.rollDice(clientId: clientId);
         break;

@@ -140,10 +140,12 @@ class _TokenFigurineState extends State<TokenFigurine>
         return 'assets/tokens/back/brawler_back.png';
       case TokenArchetype.dragon:
         return 'assets/tokens/back/dragon_back.png';
+      case TokenArchetype.headless:
+        return 'assets/tokens/back/headless_back.png';
+      case TokenArchetype.starfish:
+        return 'assets/tokens/back/starfish_back.png';
       case TokenArchetype.classic:
       case TokenArchetype.ufo:
-      case TokenArchetype.headless:
-      case TokenArchetype.starfish:
         return null;
     }
   }
@@ -302,10 +304,9 @@ class _TokenFigurineState extends State<TokenFigurine>
     }
   }
 
-  /// Side-view horse (No-Head Ned) rotates cleanly along the track so its
-  /// nose always points in the direction of travel. All other characters stay
-  /// upright using perspective pitch and/or dedicated back-view sprites.
-  bool get _followsTrackHeading => widget.archetype == TokenArchetype.headless;
+  /// Every character stays upright on vertical tracks using perspective pitch
+  /// and dedicated back-view sprites — none rotate 90° sideways.
+  bool get _followsTrackHeading => false;
 
   /// Upright art uses eased perspective pitch for vertical travel and yaw/lean
   /// for horizontal travel.
@@ -314,7 +315,9 @@ class _TokenFigurineState extends State<TokenFigurine>
       widget.archetype == TokenArchetype.robot ||
       widget.archetype == TokenArchetype.reaper ||
       widget.archetype == TokenArchetype.brawler ||
-      widget.archetype == TokenArchetype.dragon;
+      widget.archetype == TokenArchetype.dragon ||
+      widget.archetype == TokenArchetype.headless ||
+      widget.archetype == TokenArchetype.starfish;
 
   double get _frontFacingYawAmount => _usesFrontFacingHeading ? 0.56 : 0.0;
 
@@ -1399,7 +1402,8 @@ class _TokenFigurineState extends State<TokenFigurine>
             ..scaleByDouble(mirrorX, 1.0, 1.0, 1.0);
         } else if (_usesFrontFacingHeading) {
           // Keep upright characters grounded. Timber Cat's artwork has an
-          // inherent left gaze, so mirror on right.
+          // inherent left gaze, so mirror on right. No-Head Ned's side-view
+          // horse faces right, so mirror on left.
           final double directionLean =
               (_currentPerspectiveYaw / _frontFacingYawAmount) *
                   _frontFacingLeanAmount +
@@ -1407,8 +1411,12 @@ class _TokenFigurineState extends State<TokenFigurine>
           final bool mirrorBrawler =
               widget.archetype == TokenArchetype.brawler &&
               _heading == _TrackHeading.right;
+          final bool mirrorHeadless =
+              widget.archetype == TokenArchetype.headless &&
+              _heading == _TrackHeading.left;
           final double facingScale =
-              (mirrorBrawler ? -1.0 : 1.0) * _currentDepthScale;
+              (mirrorBrawler || mirrorHeadless ? -1.0 : 1.0) *
+              _currentDepthScale;
           bodyTransform
             ..rotateX(_currentPerspectivePitch)
             ..rotateY(_currentPerspectiveYaw)

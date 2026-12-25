@@ -258,6 +258,8 @@ void main() {
         TokenArchetype.reaper: 'assets/tokens/back/reaper_back.png',
         TokenArchetype.brawler: 'assets/tokens/back/brawler_back.png',
         TokenArchetype.dragon: 'assets/tokens/back/dragon_back.png',
+        TokenArchetype.headless: 'assets/tokens/back/headless_back.png',
+        TokenArchetype.starfish: 'assets/tokens/back/starfish_back.png',
       };
 
       for (final entry in expectedBackAssets.entries) {

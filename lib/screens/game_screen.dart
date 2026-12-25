@@ -119,6 +119,8 @@ class _GameScreenState extends State<GameScreen>
       'assets/tokens/back/reaper_back.png',
       'assets/tokens/back/brawler_back.png',
       'assets/tokens/back/dragon_back.png',
+      'assets/tokens/back/headless_back.png',
+      'assets/tokens/back/starfish_back.png',
       'assets/tokens/runner.png',
       'assets/tokens/robot.png',
       'assets/tokens/reaper.png',
@@ -218,17 +220,24 @@ class _GameScreenState extends State<GameScreen>
       barrierDismissible: false,
       barrierColor: Colors.black.withValues(alpha: 0.72),
       builder: (dialogContext) {
-        return WinnerCardDialog(
-          winner: winner,
-          players: _controller.players,
-          canRestart: !_controller.isOnline || _controller.isOnlineHost,
-          isOnline: _controller.isOnline,
-          localPlayerColor: _controller.localPlayerColor,
-          matchStats: _controller.matchStats,
-          onViewBoard: () => Navigator.of(dialogContext).pop(),
-          onPlayAgain: () {
-            Navigator.of(dialogContext).pop();
-            _controller.resetGame();
+        return ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) {
+            return WinnerCardDialog(
+              winner: winner,
+              players: _controller.players,
+              canRestart: !_controller.isOnline || _controller.isOnlineHost,
+              isOnline: _controller.isOnline,
+              localPlayerColor: _controller.localPlayerColor,
+              matchStats: _controller.matchStats,
+              rematchReadyColors: _controller.rematchReadyColors,
+              onToggleRematchReady: _controller.toggleRematchReady,
+              onViewBoard: () => Navigator.of(dialogContext).pop(),
+              onPlayAgain: () {
+                Navigator.of(dialogContext).pop();
+                _controller.resetGame();
+              },
+            );
           },
         );
       },

@@ -15,6 +15,8 @@ class WinnerCardDialog extends StatefulWidget {
   final bool isOnline;
   final LudoColor? localPlayerColor;
   final Map<LudoColor, PlayerMatchStats>? matchStats;
+  final Set<LudoColor> rematchReadyColors;
+  final VoidCallback? onToggleRematchReady;
   final VoidCallback onViewBoard;
   final VoidCallback onPlayAgain;
 
@@ -26,6 +28,8 @@ class WinnerCardDialog extends StatefulWidget {
     required this.isOnline,
     this.localPlayerColor,
     this.matchStats,
+    this.rematchReadyColors = const {},
+    this.onToggleRematchReady,
     required this.onViewBoard,
     required this.onPlayAgain,
   });
@@ -391,6 +395,9 @@ class _WinnerCardDialogState extends State<WinnerCardDialog>
                                       _totalProgress(standings[i]) / 228.0,
                                   stats: widget.matchStats?[standings[i].color],
                                   badgeLabel: _badgeFor(standings[i].color, standings),
+                                  isRematchReady: widget.isOnline &&
+                                      widget.rematchReadyColors
+                                          .contains(standings[i].color),
                                 ),
                             ],
                           ),
@@ -445,9 +452,51 @@ class _WinnerCardDialogState extends State<WinnerCardDialog>
                                   Icons.replay_rounded,
                                   size: 18,
                                 ),
-                                label: const Text(
-                                  'Play Again',
-                                  style: TextStyle(fontWeight: FontWeight.w900),
+                                label: Text(
+                                  widget.isOnline &&
+                                          widget.rematchReadyColors.isNotEmpty
+                                      ? 'Play Again (${widget.rematchReadyColors.length} ready)'
+                                      : 'Play Again',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ] else if (widget.isOnline &&
+                              widget.localPlayerColor != null &&
+                              widget.onToggleRematchReady != null) ...[
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: widget.rematchReadyColors
+                                          .contains(widget.localPlayerColor)
+                                      ? const Color(0xFF22C55E)
+                                      : const Color(0xFFFBBF24),
+                                  foregroundColor: const Color(0xFF0F172A),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                onPressed: widget.onToggleRematchReady,
+                                icon: Icon(
+                                  widget.rematchReadyColors
+                                          .contains(widget.localPlayerColor)
+                                      ? Icons.check_circle_rounded
+                                      : Icons.how_to_vote_rounded,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  widget.rematchReadyColors
+                                          .contains(widget.localPlayerColor)
+                                      ? 'Ready!'
+                                      : 'Rematch?',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                  ),
                                 ),
                               ),
                             ),
@@ -509,6 +558,7 @@ class _StandingRow extends StatelessWidget {
   final double progressFraction;
   final PlayerMatchStats? stats;
   final String? badgeLabel;
+  final bool isRematchReady;
 
   const _StandingRow({
     required this.rank,
@@ -518,6 +568,7 @@ class _StandingRow extends StatelessWidget {
     required this.progressFraction,
     this.stats,
     this.badgeLabel,
+    this.isRematchReady = false,
   });
 
   @override
@@ -633,6 +684,27 @@ class _StandingRow extends StatelessWidget {
                             fontSize: 8,
                             fontWeight: FontWeight.w900,
                             color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (isRematchReady) ...[
+                      const SizedBox(width: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF22C55E),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          'READY',
+                          style: TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF0F172A),
                           ),
                         ),
                       ),

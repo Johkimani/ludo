@@ -50,6 +50,7 @@ class LudoRoom {
   LudoColor? _winnerColor;
   CaptureBurst? _activeCaptureBurst;
   int _nextBurstId = 1;
+  final Set<LudoColor> _rematchReadyColors = {};
 
   final Map<LudoColor, bool> _hasCapturedOpponent = {
     LudoColor.red: false,
@@ -532,6 +533,24 @@ class LudoRoom {
     return null;
   }
 
+  String? toggleRematchReady(String clientId) {
+    touch();
+    if (phase != RoomPhase.finished) {
+      return 'Rematch voting is only available after the match ends.';
+    }
+    final PlayerSeat? seat = seatForClient(clientId);
+    if (seat == null) {
+      return 'Only seated players can mark ready for a rematch.';
+    }
+    if (_rematchReadyColors.contains(seat.color)) {
+      _rematchReadyColors.remove(seat.color);
+    } else {
+      _rematchReadyColors.add(seat.color);
+    }
+    onStateChanged(this);
+    return null;
+  }
+
   void _resetBoardState({required RoomPhase nextPhase}) {
     _botTimer?.cancel();
     _stepTimer?.cancel();
@@ -539,6 +558,7 @@ class LudoRoom {
     _activeCaptureBurst = null;
     _isAnimatingMove = false;
     _winnerColor = null;
+    _rematchReadyColors.clear();
     _diceValue = null;
     _dieOne = null;
     _dieTwo = null;
@@ -1245,6 +1265,7 @@ class LudoRoom {
       },
       'settings': settings.toJson(),
       'winnerColor': _winnerColor?.name,
+      'rematchReadyColors': _rematchReadyColors.map((c) => c.name).toList(),
       'captureBurst': _activeCaptureBurst?.toJson(),
     };
   }

@@ -161,4 +161,37 @@ void main() {
     expect(find.text('3 KO · 2×6'), findsOneWidget);
     expect(find.text('1 KO · 5×6'), findsOneWidget);
   });
+
+  testWidgets('WinnerCardDialog renders Rematch ready pills and guest toggle',
+      (WidgetTester tester) async {
+    final players = _makeSamplePlayers();
+    bool toggled = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WinnerCardDialog(
+            winner: players.first,
+            players: players,
+            canRestart: false,
+            isOnline: true,
+            localPlayerColor: LudoColor.blue,
+            rematchReadyColors: const {LudoColor.red},
+            onToggleRematchReady: () => toggled = true,
+            onViewBoard: () {},
+            onPlayAgain: () {},
+          ),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text('READY'), findsOneWidget);
+    expect(find.text('Rematch?'), findsOneWidget);
+
+    await tester.tap(find.text('Rematch?'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(toggled, isTrue);
+  });
 }

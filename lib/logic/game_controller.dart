@@ -33,6 +33,7 @@ class GameController extends ChangeNotifier {
   };
   final Map<LudoColor, EmoteEvent> _activeEmotes = {};
   final Map<LudoColor, Timer> _emoteTimers = {};
+  final Set<LudoColor> _rematchReadyColors = {};
   StreamSubscription<Map<String, dynamic>>? _emoteSub;
   int? _lastRemoteBurstId;
   int? _lastRemoteDieOne;
@@ -156,7 +157,13 @@ class GameController extends ChangeNotifier {
   }
 
   Map<LudoColor, PlayerMatchStats> get matchStats => _matchStats;
+  Set<LudoColor> get rematchReadyColors => Set.unmodifiable(_rematchReadyColors);
   EmoteEvent? activeEmoteFor(LudoColor color) => _activeEmotes[color];
+
+  void toggleRematchReady() {
+    if (!_isOnline || _localPlayerColor == null) return;
+    _multiplayerClient?.send({'type': 'rematch_ready'});
+  }
 
   void sendEmote(String text) {
     final String clean = text.trim();
@@ -419,6 +426,7 @@ class GameController extends ChangeNotifier {
     }
     _roomPreview = null;
     _onlineNotice = null;
+    _rematchReadyColors.clear();
     for (final color in LudoColor.values) {
       _hasCapturedOpponent[color] = false;
       _matchStats[color]?.reset();
@@ -531,6 +539,15 @@ class GameController extends ChangeNotifier {
     _winner = winnerColor == null
         ? null
         : players.firstWhere((p) => p.color == winnerColor);
+
+    _rematchReadyColors.clear();
+    final dynamic rawRematch = snapshot['rematchReadyColors'];
+    if (rawRematch is List) {
+      for (final item in rawRematch) {
+        final LudoColor? color = _parseColor(item as String?);
+        if (color != null) _rematchReadyColors.add(color);
+      }
+    }
 
     // Trigger sound effects & basic stats on remote events
     final bool hasWinnerNow = _winner != null;
@@ -1628,6 +1645,7 @@ class GameController extends ChangeNotifier {
         token.stepIndex = -1;
       }
     }
+    _rematchReadyColors.clear();
     for (final color in LudoColor.values) {
       _hasCapturedOpponent[color] = false;
       _matchStats[color]?.reset();
