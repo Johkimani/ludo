@@ -514,12 +514,14 @@ class _TokenFigurineState extends State<TokenFigurine>
           width: size,
           height: size,
           fit: BoxFit.contain,
+          gaplessPlayback: true,
           filterQuality: FilterQuality.medium,
           errorBuilder: (_, _, _) => Image.asset(
             fallbackPath,
             width: size,
             height: size,
             fit: BoxFit.contain,
+            gaplessPlayback: true,
             errorBuilder: (_, _, _) => _ClassicPawn(
               color: teamColor,
               size: size * 0.9,
@@ -908,12 +910,35 @@ class _TokenFigurineState extends State<TokenFigurine>
               width: widget.size,
               height: widget.size,
               fit: BoxFit.contain,
+              gaplessPlayback: true,
               filterQuality: FilterQuality.medium,
+              frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                if (wasSynchronouslyLoaded || frame != null) {
+                  return child;
+                }
+                // Show the already-loaded front sprite while the rear-view PNG
+                // finishes decoding so the token never vanishes to just its dot.
+                return Image.asset(
+                  widget.archetype.assetPath!,
+                  width: widget.size,
+                  height: widget.size,
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                  errorBuilder: (_, _, _) => _ClassicPawn(
+                    color: teamColor,
+                    size: widget.size * 0.9,
+                    isMovable: widget.isMovable,
+                    pulseT: pulseT,
+                  ),
+                );
+              },
               errorBuilder: (_, _, _) => Image.asset(
                 widget.archetype.assetPath!,
                 width: widget.size,
                 height: widget.size,
                 fit: BoxFit.contain,
+                gaplessPlayback: true,
                 errorBuilder: (_, _, _) => _ClassicPawn(
                   color: teamColor,
                   size: widget.size * 0.9,

@@ -104,6 +104,28 @@ class _GameScreenState extends State<GameScreen>
     }
   }
 
+  bool _precachedTokenSprites = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_precachedTokenSprites) return;
+    _precachedTokenSprites = true;
+    const assetsToPrecache = [
+      'assets/tokens/back/runner_back.png',
+      'assets/tokens/back/robot_back.png',
+      'assets/tokens/back/reaper_back.png',
+      'assets/tokens/back/brawler_back.png',
+      'assets/tokens/runner.png',
+      'assets/tokens/robot.png',
+      'assets/tokens/reaper.png',
+      'assets/tokens/brawler.png',
+    ];
+    for (final path in assetsToPrecache) {
+      precacheImage(AssetImage(path), context);
+    }
+  }
+
   Future<void> _showOnlineRoomDialog({String? initialRoomCode}) async {
     await showDialog<void>(
       context: context,
