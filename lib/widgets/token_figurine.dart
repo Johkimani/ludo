@@ -1588,72 +1588,227 @@ class _TokenFigurineState extends State<TokenFigurine>
     required double homePhase,
     required TokenArchetype archetype,
   }) {
+    final double cycle = (homePhase / (math.pi * 2)) % 1.0;
     double dx = 0.0;
     double dy = 0.0;
     double rot = 0.0;
+    double flipY = 0.0;
     double scaleX = 1.0;
     double scaleY = 1.0;
+    Widget? flair;
 
     switch (archetype) {
-      case TokenArchetype.runner:
-        // Agile ninja victory flip/bob
-        dy = -widget.size * 0.11 * math.sin(homePhase * 2).abs();
-        rot = 0.22 * math.sin(homePhase * 2);
-        scaleX = 1.0 + 0.08 * math.cos(homePhase * 2);
-        scaleY = 1.0 + 0.06 * math.sin(homePhase * 2).abs();
-      case TokenArchetype.dragon:
-        // Proud figure-8 hover soar with wing-beat breathing
-        dx = widget.size * 0.06 * math.sin(homePhase);
-        dy = -widget.size * (0.10 + 0.07 * math.sin(homePhase * 2));
-        rot = 0.10 * math.cos(homePhase);
-        scaleX = 1.0 + 0.09 * math.sin(homePhase * 2);
-        scaleY = 1.0 - 0.05 * math.sin(homePhase * 2);
-      case TokenArchetype.robot:
-        // Heroic mecha power-pump
-        final double beat = math.sin(homePhase * 2).abs();
-        dy = -widget.size * 0.07 * beat;
-        scaleX = 1.0 + 0.09 * beat;
-        scaleY = 1.0 + 0.09 * beat;
-        rot = 0.07 * math.sin(homePhase);
-      case TokenArchetype.ufo:
-        // Zero-gravity orbit tilt
-        dx = widget.size * 0.08 * math.sin(homePhase);
-        dy = -widget.size * (0.08 + 0.05 * math.cos(homePhase * 2));
-        rot = 0.14 * math.sin(homePhase);
-      case TokenArchetype.headless:
-        // Spooky rearing gallop bounce
-        final double rear = math.sin(homePhase * 2).abs();
-        dy = -widget.size * 0.12 * rear;
-        rot = -0.20 * rear + 0.06 * math.sin(homePhase);
       case TokenArchetype.reaper:
-        // Eerie floating spectral sway
+        // Beloved eerie floating spectral sway — leave as-is!
         dx = widget.size * 0.05 * math.sin(homePhase);
         dy = -widget.size * (0.08 + 0.05 * math.sin(homePhase));
         rot = 0.12 * math.cos(homePhase);
+
+      case TokenArchetype.runner:
+        // Ninja double-jump spin flip with a crisp silver blade glint at apex
+        if (cycle < 0.55) {
+          final double t = cycle / 0.55;
+          final double arc = math.sin(t * math.pi);
+          dy = -widget.size * 0.24 * arc;
+          flipY = t * math.pi * 2;
+          rot = 0.24 * math.sin(t * math.pi * 2);
+          scaleX = 1.0 + 0.10 * arc;
+          scaleY = 1.0 + 0.10 * arc;
+          if (arc > 0.65) {
+            flair = Positioned(
+              top: widget.size * 0.14,
+              right: widget.size * 0.08,
+              child: Icon(
+                Icons.auto_awesome_rounded,
+                size: (widget.size * 0.30).clamp(10.0, 20.0),
+                color: Colors.white.withValues(alpha: arc),
+              ),
+            );
+          }
+        } else {
+          // Grounded crouch anticipation before next flip
+          final double settle = math.sin(((cycle - 0.55) / 0.45) * math.pi);
+          scaleX = 1.0 + 0.08 * settle;
+          scaleY = 1.0 - 0.07 * settle;
+        }
+
+      case TokenArchetype.dragon:
+        // Proud banking figure-8 soar with dramatic wing-beat pulse & ember glow
+        dx = widget.size * 0.11 * math.sin(homePhase);
+        dy = -widget.size * (0.14 + 0.10 * math.sin(homePhase * 2));
+        rot = 0.18 * math.cos(homePhase);
+        final double beat = math.sin(homePhase * 3);
+        scaleX = 1.0 + 0.15 * beat;
+        scaleY = 1.0 - 0.08 * beat;
+        flair = Positioned(
+          bottom: widget.size * 0.06,
+          child: Opacity(
+            opacity: (0.45 + 0.45 * beat.abs()).clamp(0.0, 0.9),
+            child: Container(
+              width: widget.size * (0.36 + 0.18 * beat.abs()),
+              height: widget.size * 0.14,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                color: const Color(0xFFFF7043),
+                boxShadow: const [
+                  BoxShadow(color: Color(0xFFFFAB40), blurRadius: 8),
+                ],
+              ),
+            ),
+          ),
+        );
+
+      case TokenArchetype.robot:
+        // Jet-thruster hover lift + heroic salute power-pump with cyan glow
+        final double lift = 0.5 + 0.5 * math.sin(homePhase);
+        final double pump = math.pow(math.sin(homePhase * 2).abs(), 2).toDouble();
+        dy = -widget.size * (0.10 * lift + 0.10 * pump);
+        rot = 0.12 * math.sin(homePhase);
+        scaleX = 1.0 + 0.12 * pump;
+        scaleY = 1.0 + 0.12 * pump;
+        flair = Positioned(
+          bottom: -widget.size * 0.02,
+          child: Opacity(
+            opacity: (0.45 + 0.50 * lift).clamp(0.0, 0.95),
+            child: Container(
+              width: widget.size * 0.34,
+              height: widget.size * (0.14 + 0.10 * pump),
+              decoration: const BoxDecoration(
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(4),
+                  bottom: Radius.circular(999),
+                ),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFFE0F2FE), Color(0xFF0EA5E9)],
+                ),
+                boxShadow: [
+                  BoxShadow(color: Color(0xFF38BDF8), blurRadius: 8),
+                ],
+              ),
+            ),
+          ),
+        );
+
+      case TokenArchetype.ufo:
+        // Wide saucer orbit with tilted banking & pulsing cyan tractor beam
+        dx = widget.size * 0.13 * math.sin(homePhase);
+        dy = -widget.size * (0.12 + 0.08 * math.cos(homePhase * 2));
+        rot = 0.22 * math.sin(homePhase);
+        final double beam = 0.5 + 0.5 * math.sin(homePhase * 3);
+        flair = Positioned(
+          bottom: -widget.size * 0.10,
+          child: Opacity(
+            opacity: 0.35 + 0.45 * beam,
+            child: Container(
+              width: widget.size * (0.38 + 0.16 * beam),
+              height: widget.size * 0.24,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    const Color(0xFF67E8F9).withValues(alpha: 0.85),
+                    const Color(0xFF06B6D4).withValues(alpha: 0.05),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+      case TokenArchetype.headless:
+        // Dramatic horse rear-up pause & gallop stamp with glowing pumpkin pulse
+        final double rear = cycle < 0.5
+            ? math.sin((cycle / 0.5) * math.pi)
+            : 0.25 * math.sin(((cycle - 0.5) / 0.5) * math.pi * 2).abs();
+        dy = -widget.size * 0.20 * rear;
+        rot = -0.34 * rear + 0.08 * math.sin(homePhase * 2);
+        scaleX = 1.0 + 0.06 * rear;
+        scaleY = 1.0 + 0.10 * rear;
+        if (rear > 0.3) {
+          flair = Positioned(
+            top: widget.size * 0.04,
+            right: widget.size * 0.08,
+            child: Opacity(
+              opacity: rear.clamp(0.0, 0.9),
+              child: Icon(
+                Icons.local_fire_department_rounded,
+                size: (widget.size * 0.28).clamp(9.0, 18.0),
+                color: const Color(0xFFFF9800),
+              ),
+            ),
+          );
+        }
+
       case TokenArchetype.brawler:
-        // Cheerful swagger wiggle + hop
-        dy = -widget.size * 0.10 * math.sin(homePhase * 2).abs();
-        rot = 0.16 * math.sin(homePhase * 2);
-        scaleY = 1.0 + 0.07 * math.sin(homePhase * 2).abs();
+        // Joyful double-jump victory spin with golden star burst
+        final double hop = math.sin(homePhase * 2).abs();
+        dy = -widget.size * 0.20 * hop;
+        rot = 0.26 * math.sin(homePhase * 2);
+        flipY = cycle < 0.5 ? 0.0 : ((cycle - 0.5) / 0.5) * math.pi * 2;
+        scaleX = 1.0 + 0.08 * hop;
+        scaleY = 1.0 + 0.12 * hop - 0.06 * (1.0 - hop);
+        if (hop > 0.65) {
+          flair = Positioned(
+            top: widget.size * 0.04,
+            left: widget.size * 0.10,
+            child: Icon(
+              Icons.star_rounded,
+              size: (widget.size * 0.28).clamp(9.0, 18.0),
+              color: const Color(0xFFFDE047),
+            ),
+          );
+        }
+
       case TokenArchetype.starfish:
-        // Happy wave rock & bounce
-        dy = -widget.size * 0.10 * math.sin(homePhase * 2).abs();
-        rot = 0.24 * math.sin(homePhase);
-        scaleX = 1.0 + 0.06 * math.cos(homePhase * 2);
-        scaleY = 1.0 + 0.06 * math.sin(homePhase * 2);
+        // Energetic full starfish cartwheel sway & bouncy splash hops
+        final double hop = math.sin(homePhase * 2).abs();
+        dy = -widget.size * 0.18 * hop;
+        rot = 0.42 * math.sin(homePhase);
+        scaleX = 1.0 + 0.12 * math.cos(homePhase * 2);
+        scaleY = 1.0 + 0.12 * math.sin(homePhase * 2);
+        flair = Positioned(
+          top: widget.size * (0.16 - 0.14 * hop),
+          right: widget.size * 0.08,
+          child: Opacity(
+            opacity: (0.4 + 0.55 * hop).clamp(0.0, 0.95),
+            child: Container(
+              width: (widget.size * 0.15).clamp(5.0, 10.0),
+              height: (widget.size * 0.15).clamp(5.0, 10.0),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF67E8F9).withValues(alpha: 0.75),
+                border: Border.all(color: Colors.white, width: 1.0),
+              ),
+            ),
+          ),
+        );
+
       case TokenArchetype.classic:
         break;
     }
 
-    return Transform.translate(
+    final Widget transformed = Transform.translate(
       offset: Offset(dx, dy),
       child: Transform(
-        alignment: Alignment.bottomCenter,
+        alignment: Alignment.center,
         transform: Matrix4.identity()
+          ..setEntry(3, 2, 0.0015)
+          ..rotateY(flipY)
           ..rotateZ(rot)
           ..scaleByDouble(scaleX, scaleY, 1.0, 1.0),
         child: child,
       ),
+    );
+
+    if (flair == null) return transformed;
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [flair, transformed],
     );
   }
 }
