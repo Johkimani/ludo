@@ -302,24 +302,9 @@ class _TokenFigurineState extends State<TokenFigurine>
     }
   }
 
-  /// Styles with side-view artwork that can rotate directly along the track.
-  /// Fire Drake, runner, robot, reaper, and brawler stay upright on vertical
-  /// tracks so they never lay sideways on their nose/back.
-  bool get _followsTrackHeading {
-    switch (widget.archetype) {
-      case TokenArchetype.headless:
-        return true;
-      case TokenArchetype.dragon:
-      case TokenArchetype.runner:
-      case TokenArchetype.robot:
-      case TokenArchetype.reaper:
-      case TokenArchetype.brawler:
-      case TokenArchetype.classic:
-      case TokenArchetype.ufo:
-      case TokenArchetype.starfish:
-        return false;
-    }
-  }
+  /// Keep every character upright on vertical tracks so none lay sideways on
+  /// their nose or back. Side-view horses mirror cleanly left/right.
+  bool get _followsTrackHeading => false;
 
   /// Upright art uses eased perspective pitch for vertical travel and yaw/lean
   /// for horizontal travel.
@@ -328,7 +313,8 @@ class _TokenFigurineState extends State<TokenFigurine>
       widget.archetype == TokenArchetype.robot ||
       widget.archetype == TokenArchetype.reaper ||
       widget.archetype == TokenArchetype.brawler ||
-      widget.archetype == TokenArchetype.dragon;
+      widget.archetype == TokenArchetype.dragon ||
+      widget.archetype == TokenArchetype.headless;
 
   double get _frontFacingYawAmount => _usesFrontFacingHeading ? 0.56 : 0.0;
 
@@ -567,28 +553,9 @@ class _TokenFigurineState extends State<TokenFigurine>
     }
   }
 
-  /// Soft contact shadow that stays pinned to the cell under the Fire Drake
-  /// while the drake itself hangs in the air above it.
-  Widget _dragonGroundShadow() {
-    final bool isFlying = _isStepping;
-    return IgnorePointer(
-      child: Opacity(
-        opacity: isFlying ? 0.30 : 0.20,
-        child: Container(
-          width: widget.size * (isFlying ? 0.44 : 0.58),
-          height: widget.size * 0.13,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            color: Colors.black.withValues(alpha: 0.55),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Ground-aligned effects (a mech stomp ring, the drake's exhaust) must not
-  /// rotate with the figurine, so they are drawn outside the heading matrix
-  /// while still riding the token's world-space lift.
+  /// Ground-aligned effects (a mech stomp ring) must not rotate with the
+  /// figurine, so they are drawn outside the heading matrix while still riding
+  /// the token's world-space lift.
   Widget? _screenAlignedFx({required double cycleT}) {
     switch (widget.archetype) {
       case TokenArchetype.robot:
@@ -619,27 +586,6 @@ class _TokenFigurineState extends State<TokenFigurine>
           ),
         );
       case TokenArchetype.dragon:
-        if (!_isStepping) return null;
-        final double flap = math.sin(cycleT * math.pi * 2);
-        return Positioned(
-          bottom: -widget.size * 0.10,
-          child: IgnorePointer(
-            child: Opacity(
-              opacity: (0.45 + 0.35 * (-flap).clamp(0.0, 1.0)),
-              child: Container(
-                width: widget.size * 0.64,
-                height: widget.size * 0.14,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  color: const Color(0xFFFF7043).withValues(alpha: 0.35),
-                  boxShadow: const [
-                    BoxShadow(color: Color(0xFFFF9800), blurRadius: 8),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
       case TokenArchetype.classic:
       case TokenArchetype.runner:
       case TokenArchetype.ufo:
@@ -1454,14 +1400,17 @@ class _TokenFigurineState extends State<TokenFigurine>
               (_currentPerspectiveYaw / _frontFacingYawAmount) *
                   _frontFacingLeanAmount +
               turnBank;
-          // Timber Cat's artwork has an inherent left gaze. Mirroring the
-          // right heading makes his face point the same way as the track
-          // instead of exactly opposite it.
+          // Timber Cat's artwork has an inherent left gaze, so mirror on right.
+          // No-Head Ned's side-view horse faces right, so mirror on left.
           final bool mirrorBrawler =
               widget.archetype == TokenArchetype.brawler &&
               _heading == _TrackHeading.right;
+          final bool mirrorHeadless =
+              widget.archetype == TokenArchetype.headless &&
+              _heading == _TrackHeading.left;
           final double facingScale =
-              (mirrorBrawler ? -1.0 : 1.0) * _currentDepthScale;
+              (mirrorBrawler || mirrorHeadless ? -1.0 : 1.0) *
+              _currentDepthScale;
           bodyTransform
             ..rotateX(_currentPerspectivePitch)
             ..rotateY(_currentPerspectiveYaw)
@@ -1543,12 +1492,6 @@ class _TokenFigurineState extends State<TokenFigurine>
                       ],
                     ),
                   ),
-                ),
-              // Fire Drake contact shadow, pinned to the cell it hovers over.
-              if (widget.archetype == TokenArchetype.dragon)
-                Positioned(
-                  bottom: -widget.size * 0.01,
-                  child: _dragonGroundShadow(),
                 ),
               Transform.translate(
                 offset: Offset(
