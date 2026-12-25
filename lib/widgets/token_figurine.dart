@@ -128,15 +128,6 @@ class _TokenFigurineState extends State<TokenFigurine>
     }
   }
 
-  bool get _showBrawlerDirectionMarker {
-    // Timber Cat now has a dedicated back-view sprite when moving up.
-    // Keep the high-contrast travel cue only for the downward front-facing run.
-    return widget.archetype == TokenArchetype.brawler &&
-        widget.stepIndex >= 0 &&
-        widget.stepIndex < 56 &&
-        _heading == _TrackHeading.down;
-  }
-
   String? get _backAssetPath {
     switch (widget.archetype) {
       case TokenArchetype.runner:
@@ -1499,72 +1490,31 @@ class _TokenFigurineState extends State<TokenFigurine>
             clipBehavior: Clip.none,
             alignment: Alignment.center,
             children: [
-              // Soft, borderless team-color aura behind the figurine
-              IgnorePointer(
-                child: Container(
-                  width: widget.size * 0.66,
-                  height: widget.size * 0.66,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color:
-                            (widget.isMovable
-                                    ? const Color(0xFFFDE047)
-                                    : teamColor)
-                                .withValues(
-                                  alpha: widget.isMovable
-                                      ? (0.50 + 0.28 * pulseT)
-                                      : (isAttacking || _isStepping
-                                            ? 0.42
-                                            : 0.28),
-                                ),
-                        blurRadius: widget.isMovable ? 12 : 7,
-                        spreadRadius: widget.isMovable ? 2 : 0,
-                      ),
-                    ],
+              // Highlight glow only when the token is selectable on the current turn
+              if (widget.isMovable)
+                IgnorePointer(
+                  child: Container(
+                    width: widget.size * 0.66,
+                    height: widget.size * 0.66,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFFDE047).withValues(
+                            alpha: 0.50 + 0.28 * pulseT,
+                          ),
+                          blurRadius: 12,
+                          spreadRadius: 2,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
               // Fire Drake contact shadow, pinned to the cell it hovers over.
               if (widget.archetype == TokenArchetype.dragon)
                 Positioned(
                   bottom: -widget.size * 0.01,
                   child: _dragonGroundShadow(),
-                ),
-              // Directional motion trail for ground-running styles. The UFO
-              // glides cleanly without leaving a trace.
-              if (_isStepping &&
-                  widget.stepIndex >= 0 &&
-                  widget.archetype != TokenArchetype.ufo)
-                Positioned(
-                  left: widget.size * (0.5 - dirX * 0.42) - widget.size * 0.14,
-                  top: widget.size * (0.55 - dirY * 0.42) - widget.size * 0.06,
-                  child: IgnorePointer(
-                    child: Opacity(
-                      opacity: (0.75 * (1.0 - (cycleT * 2 % 1.0))).clamp(
-                        0.15,
-                        0.75,
-                      ),
-                      child: Transform.rotate(
-                        angle: math.atan2(dirY, dirX),
-                        child: Container(
-                          width: widget.size * 0.28,
-                          height: widget.size * 0.10,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            color: teamColor.withValues(alpha: 0.72),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.white.withValues(alpha: 0.55),
-                                blurRadius: 4,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
                 ),
               Transform.translate(
                 offset: Offset(
@@ -1579,63 +1529,6 @@ class _TokenFigurineState extends State<TokenFigurine>
                         children: [screenFx, bodyLayer],
                       ),
               ),
-              // Larger, high-contrast direction marker on Timber Cat's two
-              // red-route sections whose front-facing art is ambiguous.
-              if (_showBrawlerDirectionMarker)
-                Positioned(
-                  left:
-                      widget.size * (0.5 + dirX * 0.42) -
-                      (widget.size * 0.24).clamp(14.0, 24.0) / 2,
-                  top:
-                      widget.size * (0.5 + dirY * 0.42) -
-                      (widget.size * 0.24).clamp(14.0, 24.0) / 2,
-                  child: IgnorePointer(
-                    child: Transform.rotate(
-                      angle: math.atan2(dirY, dirX),
-                      child: Container(
-                        width: (widget.size * 0.24).clamp(14.0, 24.0),
-                        height: (widget.size * 0.24).clamp(14.0, 24.0),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0xFFFFE45C),
-                          border: Border.all(
-                            color: const Color(0xFF3B2400),
-                            width: 1.5,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(color: Colors.black87, blurRadius: 4),
-                          ],
-                        ),
-                        child: Icon(
-                          Icons.arrow_forward_rounded,
-                          size: (widget.size * 0.19).clamp(11.0, 19.0),
-                          color: const Color(0xFF2C1A00),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              // Forward heading chevron on track
-              if (widget.stepIndex >= 0 && widget.stepIndex < 56)
-                Positioned(
-                  left: widget.size * (0.5 + dirX * 0.44) - 5,
-                  top: widget.size * (0.5 + dirY * 0.44) - 5,
-                  child: IgnorePointer(
-                    child: Transform.rotate(
-                      angle: math.atan2(dirY, dirX),
-                      child: Icon(
-                        Icons.play_arrow_rounded,
-                        size: 11,
-                        color: widget.isMovable
-                            ? const Color(0xFFFDE047)
-                            : Colors.white.withValues(alpha: 0.85),
-                        shadows: const [
-                          Shadow(color: Colors.black87, blurRadius: 3),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
               // Team-color crown gem badge so matching styles stay distinguishable
               Positioned(
                 top: widget.size * 0.04,
