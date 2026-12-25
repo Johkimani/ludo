@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:ludo_game/logic/board_coordinates.dart';
+import 'package:ludo_game/models/match_stats.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/widgets/player_avatar_widget.dart';
@@ -13,6 +14,7 @@ class WinnerCardDialog extends StatefulWidget {
   final bool canRestart;
   final bool isOnline;
   final LudoColor? localPlayerColor;
+  final Map<LudoColor, PlayerMatchStats>? matchStats;
   final VoidCallback onViewBoard;
   final VoidCallback onPlayAgain;
 
@@ -23,6 +25,7 @@ class WinnerCardDialog extends StatefulWidget {
     required this.canRestart,
     required this.isOnline,
     this.localPlayerColor,
+    this.matchStats,
     required this.onViewBoard,
     required this.onPlayAgain,
   });
@@ -386,6 +389,8 @@ class _WinnerCardDialogState extends State<WinnerCardDialog>
                                           standings[i].color,
                                   progressFraction:
                                       _totalProgress(standings[i]) / 228.0,
+                                  stats: widget.matchStats?[standings[i].color],
+                                  badgeLabel: _badgeFor(standings[i].color, standings),
                                 ),
                             ],
                           ),
@@ -471,6 +476,29 @@ class _WinnerCardDialogState extends State<WinnerCardDialog>
       ),
     );
   }
+  String? _badgeFor(LudoColor color, List<Player> standings) {
+    final map = widget.matchStats;
+    if (map == null) return null;
+    final mine = map[color];
+    if (mine == null) return null;
+
+    int maxCaptures = 0;
+    int maxSixes = 0;
+    for (final p in standings) {
+      final s = map[p.color];
+      if (s == null) continue;
+      if (s.captures > maxCaptures) maxCaptures = s.captures;
+      if (s.sixesRolled > maxSixes) maxSixes = s.sixesRolled;
+    }
+
+    if (maxCaptures > 0 && mine.captures == maxCaptures) {
+      return 'Bounty Hunter';
+    }
+    if (maxSixes > 0 && mine.sixesRolled == maxSixes) {
+      return 'Lucky Six';
+    }
+    return null;
+  }
 }
 
 class _StandingRow extends StatelessWidget {
@@ -479,6 +507,8 @@ class _StandingRow extends StatelessWidget {
   final bool isWinner;
   final bool isYou;
   final double progressFraction;
+  final PlayerMatchStats? stats;
+  final String? badgeLabel;
 
   const _StandingRow({
     required this.rank,
@@ -486,6 +516,8 @@ class _StandingRow extends StatelessWidget {
     required this.isWinner,
     required this.isYou,
     required this.progressFraction,
+    this.stats,
+    this.badgeLabel,
   });
 
   @override
@@ -582,6 +614,29 @@ class _StandingRow extends StatelessWidget {
                         ),
                       ),
                     ],
+                    if (badgeLabel != null) ...[
+                      const SizedBox(width: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeLabel == 'Bounty Hunter'
+                              ? const Color(0xFFEF4444).withValues(alpha: 0.85)
+                              : const Color(0xFF38BDF8).withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          badgeLabel!,
+                          style: const TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -594,6 +649,25 @@ class _StandingRow extends StatelessWidget {
                     valueColor: AlwaysStoppedAnimation<Color>(teamColor),
                   ),
                 ),
+                if (stats != null &&
+                    (stats!.captures > 0 ||
+                        stats!.sixesRolled > 0 ||
+                        stats!.doublesRolled > 0)) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    [
+                      if (stats!.captures > 0) '${stats!.captures} KO',
+                      if (stats!.sixesRolled > 0) '${stats!.sixesRolled}×6',
+                      if (stats!.doublesRolled > 0)
+                        '${stats!.doublesRolled} dbl',
+                    ].join(' · '),
+                    style: const TextStyle(
+                      fontSize: 9.5,
+                      color: Colors.white60,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

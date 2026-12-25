@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:ludo_game/logic/board_coordinates.dart';
 import 'package:ludo_game/logic/game_controller.dart';
 import 'package:ludo_game/models/board_theme.dart';
+import 'package:ludo_game/models/match_stats.dart';
 import 'package:ludo_game/models/online_models.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/utils/pwa_install.dart';
+import 'package:ludo_game/utils/sound_fx.dart';
 import 'package:ludo_game/utils/voice_call.dart';
 import 'package:ludo_game/widgets/dice_style_picker.dart';
 import 'package:ludo_game/widgets/ludo_board.dart';
@@ -222,6 +224,7 @@ class _GameScreenState extends State<GameScreen>
           canRestart: !_controller.isOnline || _controller.isOnlineHost,
           isOnline: _controller.isOnline,
           localPlayerColor: _controller.localPlayerColor,
+          matchStats: _controller.matchStats,
           onViewBoard: () => Navigator.of(dialogContext).pop(),
           onPlayAgain: () {
             Navigator.of(dialogContext).pop();
@@ -810,6 +813,7 @@ class _GameScreenState extends State<GameScreen>
       isLocalPlayer:
           _controller.isOnline && _controller.localPlayerColor == color,
       isOnlineMode: _controller.isOnline,
+      activeEmote: _controller.activeEmoteFor(color),
       onRoll: _controller.rollDice,
       onSelectDie: _controller.selectDieAt,
     );
@@ -954,6 +958,34 @@ class _GameScreenState extends State<GameScreen>
                 },
               ),
           ],
+          PopupMenuButton<String>(
+            tooltip: 'Quick Emote',
+            icon: const Icon(Icons.emoji_emotions_rounded),
+            onSelected: _controller.sendEmote,
+            itemBuilder: (context) => [
+              for (final option in EmoteEvent.quickOptions)
+                PopupMenuItem<String>(
+                  value: option,
+                  child: Text(
+                    option,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+            ],
+          ),
+          IconButton(
+            tooltip: SoundFx.isMuted ? 'Unmute Sound' : 'Mute Sound',
+            icon: Icon(
+              SoundFx.isMuted
+                  ? Icons.volume_off_rounded
+                  : Icons.volume_up_rounded,
+            ),
+            onPressed: () {
+              setState(() {
+                SoundFx.toggleMute();
+              });
+            },
+          ),
           TextButton.icon(
             onPressed: () => _showOnlineRoomDialog(),
             icon: Icon(
@@ -1130,7 +1162,35 @@ class _GameScreenState extends State<GameScreen>
                                     ],
                                   ),
                                 ),
-                                TextButton.icon(
+                                PopupMenuButton<String>(
+            tooltip: 'Quick Emote',
+            icon: const Icon(Icons.emoji_emotions_rounded),
+            onSelected: _controller.sendEmote,
+            itemBuilder: (context) => [
+              for (final option in EmoteEvent.quickOptions)
+                PopupMenuItem<String>(
+                  value: option,
+                  child: Text(
+                    option,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+            ],
+          ),
+          IconButton(
+            tooltip: SoundFx.isMuted ? 'Unmute Sound' : 'Mute Sound',
+            icon: Icon(
+              SoundFx.isMuted
+                  ? Icons.volume_off_rounded
+                  : Icons.volume_up_rounded,
+            ),
+            onPressed: () {
+              setState(() {
+                SoundFx.toggleMute();
+              });
+            },
+          ),
+          TextButton.icon(
                                   style: TextButton.styleFrom(
                                     foregroundColor: const Color(0xFFFFD54F),
                                     padding: const EdgeInsets.symmetric(

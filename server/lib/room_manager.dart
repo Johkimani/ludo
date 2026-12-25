@@ -489,6 +489,29 @@ class RoomManager {
           error = room.moveToken(tokenId: tokenId, clientId: clientId);
         }
         break;
+      case 'emote':
+        final String rawText = ((msg['text'] as String?) ?? '').trim();
+        if (rawText.isEmpty || rawText.length > 24) {
+          error = 'Invalid emote.';
+          break;
+        }
+        final seat = room.seats.where((s) => s.clientId == clientId).firstOrNull;
+        if (seat == null) {
+          error = 'Only seated players can send emotes.';
+          break;
+        }
+        final payload = {
+          'type': 'emote',
+          'color': seat.color.name,
+          'text': rawText,
+          'clientId': clientId,
+        };
+        for (final other in _sessions.values) {
+          if (other.roomCode == room.roomCode) {
+            other.connection.sendJson(payload);
+          }
+        }
+        return;
       default:
         error = 'Unknown action "$type".';
     }

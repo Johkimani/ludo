@@ -4,12 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:ludo_game/logic/board_coordinates.dart';
 import 'package:ludo_game/models/board_theme.dart';
 import 'package:ludo_game/models/cosmetics.dart';
+import 'package:ludo_game/models/match_stats.dart';
 import 'package:ludo_game/models/online_models.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/services/client_identity.dart';
 import 'package:ludo_game/services/multiplayer_client.dart';
 import 'package:ludo_game/utils/local_prefs.dart';
+import 'package:ludo_game/utils/sound_fx.dart';
 
 enum BotDifficulty { medium, hard, expert }
 
@@ -21,6 +23,22 @@ class GameController extends ChangeNotifier {
   Timer? _stepTimer;
   Timer? _burstTimer;
   int _nextBurstId = 1;
+  int _nextEmoteId = 1;
+
+  final Map<LudoColor, PlayerMatchStats> _matchStats = {
+    LudoColor.red: PlayerMatchStats(),
+    LudoColor.green: PlayerMatchStats(),
+    LudoColor.yellow: PlayerMatchStats(),
+    LudoColor.blue: PlayerMatchStats(),
+  };
+  final Map<LudoColor, EmoteEvent> _activeEmotes = {};
+  final Map<LudoColor, Timer> _emoteTimers = {};
+  StreamSubscription<Map<String, dynamic>>? _emoteSub;
+  int? _lastRemoteBurstId;
+  int? _lastRemoteDieOne;
+  int? _lastRemoteDieTwo;
+  LudoColor? _lastRemoteTurnColor;
+  bool _lastRemoteHadWinner = false;
 
   final List<Player> players = [
     Player(color: LudoColor.red, name: 'Red', isBot: false),
@@ -137,6 +155,36 @@ class GameController extends ChangeNotifier {
     }
   }
 
+  Map<LudoColor, PlayerMatchStats> get matchStats => _matchStats;
+  EmoteEvent? activeEmoteFor(LudoColor color) => _activeEmotes[color];
+
+  void sendEmote(String text) {
+    final String clean = text.trim();
+    if (clean.isEmpty) return;
+    if (_isOnline) {
+      if (_localPlayerColor == null) return;
+      _multiplayerClient?.send({'type': 'emote', 'text': clean});
+      return;
+    }
+    _showEmote(currentPlayer.isBot ? LudoColor.red : currentPlayer.color, clean);
+  }
+
+  void _showEmote(LudoColor color, String text) {
+    _emoteTimers[color]?.cancel();
+    _activeEmotes[color] = EmoteEvent(
+      id: _nextEmoteId++,
+      color: color,
+      text: text,
+      timestamp: DateTime.now(),
+    );
+    SoundFx.playEmote();
+    notifyListeners();
+    _emoteTimers[color] = Timer(const Duration(milliseconds: 2400), () {
+      _activeEmotes.remove(color);
+      notifyListeners();
+    });
+  }
+
   bool get isOnline => _isOnline;
   String? get roomCode => _roomCode;
   OnlineRoomPhase get onlinePhase => _onlinePhase;
@@ -176,11 +224,19 @@ class GameController extends ChangeNotifier {
     _roomNoticeSub?.cancel();
     _roomErrorSub?.cancel();
     _leftRoomSub?.cancel();
+    _emoteSub?.cancel();
     _multiplayerClient?.removeListener(_onClientStatusChanged);
 
     _multiplayerClient = client;
     client.addListener(_onClientStatusChanged);
     _roomStateSub = client.onRoomState.listen(applyRemoteSnapshot);
+    _emoteSub = client.onEmote.listen((msg) {
+      final LudoColor? color = _parseColor(msg['color'] as String?);
+      final String text = ((msg['text'] as String?) ?? '').trim();
+      if (color != null && text.isNotEmpty) {
+        _showEmote(color, text);
+      }
+    });
     _roomPreviewSub = client.onRoomPreview.listen((preview) {
       _roomPreview = preview;
       notifyListeners();
@@ -365,6 +421,7 @@ class GameController extends ChangeNotifier {
     _onlineNotice = null;
     for (final color in LudoColor.values) {
       _hasCapturedOpponent[color] = false;
+      _matchStats[color]?.reset();
     }
     _applyInitialTurnForHuman(scheduleBotIfNeeded: true);
   }
@@ -475,19 +532,54 @@ class GameController extends ChangeNotifier {
         ? null
         : players.firstWhere((p) => p.color == winnerColor);
 
+    // Trigger sound effects & basic stats on remote events
+    final bool hasWinnerNow = _winner != null;
+    if (hasWinnerNow && !_lastRemoteHadWinner) {
+      SoundFx.playVictory();
+    }
+    _lastRemoteHadWinner = hasWinnerNow;
+
+    final LudoColor turnColor = currentPlayer.color;
+    final bool diceChanged = _dieOne != null &&
+        (_dieOne != _lastRemoteDieOne ||
+            _dieTwo != _lastRemoteDieTwo ||
+            turnColor != _lastRemoteTurnColor);
+    if (diceChanged && _onlinePhase == OnlineRoomPhase.playing) {
+      SoundFx.playDiceRoll();
+      final stats = _matchStats[turnColor];
+      if (stats != null) {
+        if (_dieOne == 6) stats.sixesRolled++;
+        if (_dieTwo == 6) stats.sixesRolled++;
+        if (_useDoubleDice && _dieOne != null && _dieTwo == _dieOne) {
+          stats.doublesRolled++;
+        }
+      }
+    }
+    _lastRemoteDieOne = _dieOne;
+    _lastRemoteDieTwo = _dieTwo;
+    _lastRemoteTurnColor = turnColor;
+
     final dynamic rawBurst = snapshot['captureBurst'];
     if (rawBurst is Map<String, dynamic>) {
       final LudoColor? attacker = _parseColor(
         rawBurst['attackerColor'] as String?,
       );
       if (attacker != null) {
+        final int burstId = (rawBurst['id'] as int?) ?? _nextBurstId++;
+        final TokenArchetype burstArchetype =
+            _parseArchetype(rawBurst['archetype'] as String?);
         _activeCaptureBurst = CaptureBurstEvent(
-          id: (rawBurst['id'] as int?) ?? _nextBurstId++,
+          id: burstId,
           attackerColor: attacker,
-          archetype: _parseArchetype(rawBurst['archetype'] as String?),
+          archetype: burstArchetype,
           row: (rawBurst['row'] as int?) ?? 7,
           col: (rawBurst['col'] as int?) ?? 7,
         );
+        if (burstId != _lastRemoteBurstId) {
+          _lastRemoteBurstId = burstId;
+          _matchStats[attacker]?.captures++;
+          SoundFx.playCapture(burstArchetype);
+        }
       } else {
         _activeCaptureBurst = null;
       }
@@ -1010,6 +1102,13 @@ class GameController extends ChangeNotifier {
       _dieOne = first;
       _dieTwo = second;
       _diceValue = first + second;
+      SoundFx.playDiceRoll();
+      final stats = _matchStats[currentPlayer.color];
+      if (stats != null) {
+        if (first == 6) stats.sixesRolled++;
+        if (second == 6) stats.sixesRolled++;
+        if (first == second) stats.doublesRolled++;
+      }
 
       if (first == second) {
         _consecutiveDoubles += 1;
@@ -1036,6 +1135,10 @@ class GameController extends ChangeNotifier {
       _dieOne = rolled;
       _dieTwo = null;
       _diceValue = rolled;
+      SoundFx.playDiceRoll();
+      if (rolled == 6) {
+        _matchStats[currentPlayer.color]?.sixesRolled++;
+      }
       _consecutiveDoubles = 0;
       _remainingDice = [rolled];
     }
@@ -1321,6 +1424,7 @@ class GameController extends ChangeNotifier {
     int index = 0;
     void tickStep() {
       token.stepIndex = pathSteps[index];
+      SoundFx.playStep();
       notifyListeners();
       index++;
 
@@ -1364,7 +1468,16 @@ class GameController extends ChangeNotifier {
     final bool capturedOpponent = _captureOpponentsIfApplicable(token);
     if (capturedOpponent) {
       _hasCapturedOpponent[token.color] = true;
+      SoundFx.playCapture(token.archetype);
       _triggerCaptureBurst(token);
+    } else if (token.isFinished) {
+      SoundFx.playHomeEntry();
+    } else {
+      final int? trackIdx = BoardCoordinates.outerTrackIndexForToken(token);
+      if (trackIdx != null && BoardCoordinates.isSafeOuterTrackIndex(trackIdx)) {
+        _matchStats[token.color]?.safeLandings++;
+        SoundFx.playSafeStar();
+      }
     }
 
     final bool enteredHomeTriangle = _bonusRollOnHomeEntry && token.isFinished;
@@ -1374,6 +1487,7 @@ class GameController extends ChangeNotifier {
 
     if (currentPlayer.hasWon) {
       _winner = currentPlayer;
+      SoundFx.playVictory();
       _remainingDice = [];
       _selectedDieIndex = null;
       _hasRolledThisTurn = true;
@@ -1433,6 +1547,8 @@ class GameController extends ChangeNotifier {
         );
         if (enemyTrackIndex == targetTrackIndex) {
           enemyToken.stepIndex = -1;
+          _matchStats[movedToken.color]?.captures++;
+          _matchStats[enemyToken.color]?.timesCaptured++;
           capturedAny = true;
         }
       }
@@ -1514,6 +1630,7 @@ class GameController extends ChangeNotifier {
     }
     for (final color in LudoColor.values) {
       _hasCapturedOpponent[color] = false;
+      _matchStats[color]?.reset();
     }
     _applyInitialTurnForHuman(scheduleBotIfNeeded: true);
   }
@@ -1523,11 +1640,15 @@ class GameController extends ChangeNotifier {
     _botTimer?.cancel();
     _stepTimer?.cancel();
     _burstTimer?.cancel();
+    for (final timer in _emoteTimers.values) {
+      timer.cancel();
+    }
     _roomStateSub?.cancel();
     _roomPreviewSub?.cancel();
     _roomNoticeSub?.cancel();
     _roomErrorSub?.cancel();
     _leftRoomSub?.cancel();
+    _emoteSub?.cancel();
     _multiplayerClient?.removeListener(_onClientStatusChanged);
     _multiplayerClient?.dispose();
     super.dispose();

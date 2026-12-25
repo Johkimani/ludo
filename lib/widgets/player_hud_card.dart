@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:ludo_game/logic/board_coordinates.dart';
+import 'package:ludo_game/models/match_stats.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/widgets/player_avatar_widget.dart';
 import 'package:ludo_game/widgets/styled_dice_face.dart';
@@ -20,6 +21,7 @@ class PlayerHudCard extends StatefulWidget {
   final bool canPickDie;
   final bool isLocalPlayer;
   final bool isOnlineMode;
+  final EmoteEvent? activeEmote;
   final VoidCallback onRoll;
   final void Function(int index)? onSelectDie;
 
@@ -38,6 +40,7 @@ class PlayerHudCard extends StatefulWidget {
     required this.canPickDie,
     this.isLocalPlayer = false,
     this.isOnlineMode = false,
+    this.activeEmote,
     required this.onRoll,
     this.onSelectDie,
   });
@@ -353,14 +356,54 @@ class _PlayerHudCardState extends State<PlayerHudCard>
                 ]
               : null,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment:
-              widget.alignRight ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        child: Stack(
+          clipBehavior: Clip.none,
           children: [
-            topLine,
-            const SizedBox(height: 4),
-            bottomRow,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: widget.alignRight
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
+              children: [
+                topLine,
+                const SizedBox(height: 4),
+                bottomRow,
+              ],
+            ),
+            if (widget.activeEmote != null)
+              Positioned(
+                top: -22,
+                left: widget.alignRight ? null : 0,
+                right: widget.alignRight ? 0 : null,
+                child: IgnorePointer(
+                  child: Container(
+                    key: ValueKey('emote_${widget.activeEmote!.id}'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0F172A),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: const Color(0xFFFCD34D),
+                        width: 1.4,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(color: Colors.black45, blurRadius: 6),
+                      ],
+                    ),
+                    child: Text(
+                      widget.activeEmote!.text,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

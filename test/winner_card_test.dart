@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ludo_game/models/match_stats.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/widgets/winner_card_dialog.dart';
@@ -125,5 +126,39 @@ void main() {
 
     expect(find.text('BOT VICTORY'), findsOneWidget);
     expect(find.text('Play Again'), findsOneWidget);
+  });
+
+  testWidgets('WinnerCardDialog displays match stat badges and counters',
+      (WidgetTester tester) async {
+    final players = _makeSamplePlayers();
+    final stats = {
+      LudoColor.red: PlayerMatchStats(captures: 3, sixesRolled: 2),
+      LudoColor.blue: PlayerMatchStats(captures: 1, sixesRolled: 5),
+      LudoColor.green: PlayerMatchStats(),
+      LudoColor.yellow: PlayerMatchStats(),
+    };
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WinnerCardDialog(
+            winner: players.first,
+            players: players,
+            canRestart: true,
+            isOnline: false,
+            matchStats: stats,
+            onViewBoard: () {},
+            onPlayAgain: () {},
+          ),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text('Bounty Hunter'), findsOneWidget);
+    expect(find.text('Lucky Six'), findsOneWidget);
+    expect(find.text('3 KO · 2×6'), findsOneWidget);
+    expect(find.text('1 KO · 5×6'), findsOneWidget);
   });
 }

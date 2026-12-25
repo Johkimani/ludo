@@ -36,6 +36,8 @@ class MultiplayerClient extends ChangeNotifier {
       StreamController<void>.broadcast();
   final StreamController<Map<String, dynamic>> _callEventController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _emoteController =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   MultiplayerClient({ChannelFactory? channelFactory})
     : _channelFactory = channelFactory ?? WebSocketChannel.connect;
@@ -53,6 +55,7 @@ class MultiplayerClient extends ChangeNotifier {
   Stream<String> get onError => _errorController.stream;
   Stream<void> get onLeftRoom => _leftRoomController.stream;
   Stream<Map<String, dynamic>> get onCallEvent => _callEventController.stream;
+  Stream<Map<String, dynamic>> get onEmote => _emoteController.stream;
 
   Future<void> peekRoom({
     required String wsUrl,
@@ -199,6 +202,9 @@ class MultiplayerClient extends ChangeNotifier {
       case 'rtc_ice':
       case 'rtc_restart_request':
         _callEventController.add(decoded);
+        break;
+      case 'emote':
+        _emoteController.add(decoded);
         break;
       case 'pong':
         break;
