@@ -292,4 +292,26 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'Finished home tokens animate cleanly for every archetype',
+    (WidgetTester tester) async {
+      for (final style in TokenArchetype.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: TokenFigurine(
+                archetype: style,
+                color: LudoColor.blue,
+                size: 64,
+                stepIndex: 56,
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump(const Duration(milliseconds: 450));
+      }
+    },
+  );
 }

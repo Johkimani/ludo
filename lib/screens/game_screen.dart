@@ -828,6 +828,116 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  void _showEmotePicker() {
+    LudoColor selectedSender = _controller.isOnline
+        ? (_controller.localPlayerColor ?? LudoColor.red)
+        : (_controller.currentPlayer.isBot
+              ? LudoColor.red
+              : _controller.currentPlayer.color);
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF0F172A),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.emoji_emotions_rounded,
+                          color: Color(0xFFFCD34D),
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _controller.isOnline
+                              ? 'Send Emote as ${_playerByColor(selectedSender).name}'
+                              : 'Send Quick Emote',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (!_controller.isOnline) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          for (final p in _controller.players.where((p) => p.isActive))
+                            ChoiceChip(
+                              label: Text(p.name),
+                              selected: selectedSender == p.color,
+                              selectedColor: BoardCoordinates.primaryColor(p.color),
+                              labelStyle: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: selectedSender == p.color
+                                    ? (p.color == LudoColor.yellow
+                                          ? const Color(0xFF0F172A)
+                                          : Colors.white)
+                                    : Colors.white70,
+                              ),
+                              backgroundColor: Colors.white12,
+                              onSelected: (_) {
+                                setSheetState(() => selectedSender = p.color);
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final option in EmoteEvent.quickOptions)
+                          ActionChip(
+                            backgroundColor: const Color(0xFF1E3A8A),
+                            side: BorderSide(
+                              color: BoardCoordinates.primaryColor(selectedSender)
+                                  .withValues(alpha: 0.8),
+                            ),
+                            label: Text(
+                              option,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            onPressed: () {
+                              Navigator.of(sheetContext).pop();
+                              _controller.sendEmote(
+                                option,
+                                senderColor: selectedSender,
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool canInteract =
@@ -967,20 +1077,10 @@ class _GameScreenState extends State<GameScreen>
                 },
               ),
           ],
-          PopupMenuButton<String>(
+          IconButton(
             tooltip: 'Quick Emote',
             icon: const Icon(Icons.emoji_emotions_rounded),
-            onSelected: _controller.sendEmote,
-            itemBuilder: (context) => [
-              for (final option in EmoteEvent.quickOptions)
-                PopupMenuItem<String>(
-                  value: option,
-                  child: Text(
-                    option,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-            ],
+            onPressed: _showEmotePicker,
           ),
           IconButton(
             tooltip: SoundFx.isMuted ? 'Unmute Sound' : 'Mute Sound',
@@ -1171,20 +1271,10 @@ class _GameScreenState extends State<GameScreen>
                                     ],
                                   ),
                                 ),
-                                PopupMenuButton<String>(
+                                IconButton(
             tooltip: 'Quick Emote',
             icon: const Icon(Icons.emoji_emotions_rounded),
-            onSelected: _controller.sendEmote,
-            itemBuilder: (context) => [
-              for (final option in EmoteEvent.quickOptions)
-                PopupMenuItem<String>(
-                  value: option,
-                  child: Text(
-                    option,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-            ],
+            onPressed: _showEmotePicker,
           ),
           IconButton(
             tooltip: SoundFx.isMuted ? 'Unmute Sound' : 'Mute Sound',

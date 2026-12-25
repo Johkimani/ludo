@@ -165,7 +165,7 @@ class GameController extends ChangeNotifier {
     _multiplayerClient?.send({'type': 'rematch_ready'});
   }
 
-  void sendEmote(String text) {
+  void sendEmote(String text, {LudoColor? senderColor}) {
     final String clean = text.trim();
     if (clean.isEmpty) return;
     if (_isOnline) {
@@ -173,7 +173,9 @@ class GameController extends ChangeNotifier {
       _multiplayerClient?.send({'type': 'emote', 'text': clean});
       return;
     }
-    _showEmote(currentPlayer.isBot ? LudoColor.red : currentPlayer.color, clean);
+    final LudoColor resolvedColor = senderColor ??
+        (currentPlayer.isBot ? LudoColor.red : currentPlayer.color);
+    _showEmote(resolvedColor, clean);
   }
 
   void _showEmote(LudoColor color, String text) {

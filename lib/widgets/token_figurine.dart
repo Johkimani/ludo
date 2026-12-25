@@ -77,6 +77,11 @@ class _TokenFigurineState extends State<TokenFigurine>
     duration: const Duration(milliseconds: 950),
   );
 
+  late final AnimationController _homeController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1800),
+  );
+
   Timer? _stopLocomotionTimer;
   bool _isStepping = false;
   bool _isRepeating = false;
@@ -112,6 +117,9 @@ class _TokenFigurineState extends State<TokenFigurine>
     _updateHeadingFromStep(widget.stepIndex, animate: false);
     if (widget.isMovable) {
       _pulseController.repeat(reverse: true);
+    }
+    if (widget.stepIndex >= 56) {
+      _homeController.repeat();
     }
   }
 
@@ -407,13 +415,24 @@ class _TokenFigurineState extends State<TokenFigurine>
         animate: true,
       );
 
-      if (widget.stepIndex >= 0) {
+      if (widget.stepIndex >= 0 && widget.stepIndex < 56) {
         _startLocomotion();
         _stopLocomotionTimer?.cancel();
         _stopLocomotionTimer = Timer(const Duration(milliseconds: 130), () {
           if (!mounted) return;
           _settleLocomotion();
         });
+      }
+
+      if (widget.stepIndex >= 56 && !_homeController.isAnimating) {
+        _stopLocomotionTimer?.cancel();
+        _isStepping = false;
+        _isRepeating = false;
+        _locomotionController.stop();
+        _homeController.repeat();
+      } else if (widget.stepIndex < 56 && _homeController.isAnimating) {
+        _homeController.stop();
+        _homeController.reset();
       }
     }
 
@@ -468,6 +487,7 @@ class _TokenFigurineState extends State<TokenFigurine>
     _turnController.dispose();
     _attackController.dispose();
     _pulseController.dispose();
+    _homeController.dispose();
     super.dispose();
   }
 
@@ -1317,8 +1337,12 @@ class _TokenFigurineState extends State<TokenFigurine>
         _turnController,
         _attackController,
         _pulseController,
+        _homeController,
       ]),
       builder: (context, child) {
+        final bool isFinishedHome = widget.stepIndex >= 56;
+        final double homeT = _homeController.value;
+        final double homePhase = homeT * math.pi * 2;
         final double cycleT = _locomotionController.value;
         final double turnT = Curves.easeOutCubic.transform(
           _turnController.value,
@@ -1350,11 +1374,15 @@ class _TokenFigurineState extends State<TokenFigurine>
               -widget.size *
               (0.24 * arc +
                   0.20 * slam +
+                  (isFinishedHome
+                      ? 0.14 * math.sin(homePhase * 2).abs()
+                      : 0.0) +
                   (widget.isMovable ? 0.09 * pulseT : 0.0));
           final double sc =
               1.0 +
               0.10 * arc +
               0.20 * slam +
+              (isFinishedHome ? 0.06 * math.sin(homePhase * 2).abs() : 0.0) +
               (widget.isMovable ? 0.06 * pulseT : 0.0);
 
           // The pawn hops in place; its contact shadow stays pinned to the
@@ -1362,13 +1390,16 @@ class _TokenFigurineState extends State<TokenFigurine>
           return SizedBox(
             width: widget.size,
             height: widget.size,
-            child: _ClassicPawn(
-              color: teamColor,
-              size: widget.size,
-              isMovable: widget.isMovable,
-              pulseT: pulseT,
-              lift: liftY,
-              scale: sc,
+            child: Transform.rotate(
+              angle: isFinishedHome ? 0.16 * math.sin(homePhase) : 0.0,
+              child: _ClassicPawn(
+                color: teamColor,
+                size: widget.size,
+                isMovable: widget.isMovable,
+                pulseT: pulseT,
+                lift: liftY,
+                scale: sc,
+              ),
             ),
           );
         }
@@ -1470,6 +1501,13 @@ class _TokenFigurineState extends State<TokenFigurine>
             teamColor: teamColor,
           ),
         );
+        final Widget celebratoryBody = isFinishedHome
+            ? _applyHomeCelebration(
+                bodyLayer,
+                homePhase: homePhase,
+                archetype: widget.archetype,
+              )
+            : bodyLayer;
         final Widget? screenFx = _screenAlignedFx(cycleT: cycleT);
 
         return SizedBox(
@@ -1505,11 +1543,11 @@ class _TokenFigurineState extends State<TokenFigurine>
                   attackOffsetY + _airLiftY(cycleT, attackT, pulseT),
                 ),
                 child: screenFx == null
-                    ? bodyLayer
+                    ? celebratoryBody
                     : Stack(
                         clipBehavior: Clip.none,
                         alignment: Alignment.center,
-                        children: [screenFx, bodyLayer],
+                        children: [screenFx, celebratoryBody],
                       ),
               ),
               // Team-color crown gem badge so matching styles stay distinguishable
@@ -1540,6 +1578,82 @@ class _TokenFigurineState extends State<TokenFigurine>
           ),
         );
       },
+    );
+  }
+
+  /// Continuous, character-specific victory dance/hover once a token reaches
+  /// the home triangle so finished pieces stay lively instead of freezing.
+  Widget _applyHomeCelebration(
+    Widget child, {
+    required double homePhase,
+    required TokenArchetype archetype,
+  }) {
+    double dx = 0.0;
+    double dy = 0.0;
+    double rot = 0.0;
+    double scaleX = 1.0;
+    double scaleY = 1.0;
+
+    switch (archetype) {
+      case TokenArchetype.runner:
+        // Agile ninja victory flip/bob
+        dy = -widget.size * 0.11 * math.sin(homePhase * 2).abs();
+        rot = 0.22 * math.sin(homePhase * 2);
+        scaleX = 1.0 + 0.08 * math.cos(homePhase * 2);
+        scaleY = 1.0 + 0.06 * math.sin(homePhase * 2).abs();
+      case TokenArchetype.dragon:
+        // Proud figure-8 hover soar with wing-beat breathing
+        dx = widget.size * 0.06 * math.sin(homePhase);
+        dy = -widget.size * (0.10 + 0.07 * math.sin(homePhase * 2));
+        rot = 0.10 * math.cos(homePhase);
+        scaleX = 1.0 + 0.09 * math.sin(homePhase * 2);
+        scaleY = 1.0 - 0.05 * math.sin(homePhase * 2);
+      case TokenArchetype.robot:
+        // Heroic mecha power-pump
+        final double beat = math.sin(homePhase * 2).abs();
+        dy = -widget.size * 0.07 * beat;
+        scaleX = 1.0 + 0.09 * beat;
+        scaleY = 1.0 + 0.09 * beat;
+        rot = 0.07 * math.sin(homePhase);
+      case TokenArchetype.ufo:
+        // Zero-gravity orbit tilt
+        dx = widget.size * 0.08 * math.sin(homePhase);
+        dy = -widget.size * (0.08 + 0.05 * math.cos(homePhase * 2));
+        rot = 0.14 * math.sin(homePhase);
+      case TokenArchetype.headless:
+        // Spooky rearing gallop bounce
+        final double rear = math.sin(homePhase * 2).abs();
+        dy = -widget.size * 0.12 * rear;
+        rot = -0.20 * rear + 0.06 * math.sin(homePhase);
+      case TokenArchetype.reaper:
+        // Eerie floating spectral sway
+        dx = widget.size * 0.05 * math.sin(homePhase);
+        dy = -widget.size * (0.08 + 0.05 * math.sin(homePhase));
+        rot = 0.12 * math.cos(homePhase);
+      case TokenArchetype.brawler:
+        // Cheerful swagger wiggle + hop
+        dy = -widget.size * 0.10 * math.sin(homePhase * 2).abs();
+        rot = 0.16 * math.sin(homePhase * 2);
+        scaleY = 1.0 + 0.07 * math.sin(homePhase * 2).abs();
+      case TokenArchetype.starfish:
+        // Happy wave rock & bounce
+        dy = -widget.size * 0.10 * math.sin(homePhase * 2).abs();
+        rot = 0.24 * math.sin(homePhase);
+        scaleX = 1.0 + 0.06 * math.cos(homePhase * 2);
+        scaleY = 1.0 + 0.06 * math.sin(homePhase * 2);
+      case TokenArchetype.classic:
+        break;
+    }
+
+    return Transform.translate(
+      offset: Offset(dx, dy),
+      child: Transform(
+        alignment: Alignment.bottomCenter,
+        transform: Matrix4.identity()
+          ..rotateZ(rot)
+          ..scaleByDouble(scaleX, scaleY, 1.0, 1.0),
+        child: child,
+      ),
     );
   }
 }

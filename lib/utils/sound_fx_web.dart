@@ -228,42 +228,53 @@ class SoundFx {
     try {
       switch (archetype) {
         case TokenArchetype.dragon:
-          // Low fiery whoosh + roar
-          _noise(ctx, startOffset: 0, duration: 0.38, volume: 0.20, filterFreq: 480, filterType: 'lowpass');
-          _tone(ctx, type: 'sawtooth', freqStart: 190, freqEnd: 75, startOffset: 0, duration: 0.34, volume: 0.12);
+          // Deep fiery dragon roar + flame crackle burst
+          _tone(ctx, type: 'sawtooth', freqStart: 220, freqEnd: 62, startOffset: 0.00, duration: 0.42, volume: 0.16);
+          _tone(ctx, type: 'triangle', freqStart: 135, freqEnd: 48, startOffset: 0.04, duration: 0.36, volume: 0.14);
+          _noise(ctx, startOffset: 0.02, duration: 0.40, volume: 0.22, filterFreq: 520, filterType: 'lowpass');
+          _noise(ctx, startOffset: 0.16, duration: 0.18, volume: 0.12, filterFreq: 1900, filterType: 'bandpass');
         case TokenArchetype.runner:
-          // Crisp dual blade slash
-          _noise(ctx, startOffset: 0.00, duration: 0.10, volume: 0.16, filterFreq: 3200, filterType: 'highpass');
-          _noise(ctx, startOffset: 0.11, duration: 0.12, volume: 0.16, filterFreq: 2800, filterType: 'highpass');
-          _tone(ctx, type: 'triangle', freqStart: 1400, freqEnd: 360, startOffset: 0, duration: 0.16, volume: 0.09);
+          // Crisp dual metallic blade shing-slash
+          _noise(ctx, startOffset: 0.00, duration: 0.09, volume: 0.19, filterFreq: 3800, filterType: 'highpass');
+          _tone(ctx, type: 'triangle', freqStart: 2100, freqEnd: 420, startOffset: 0.00, duration: 0.14, volume: 0.12);
+          _noise(ctx, startOffset: 0.11, duration: 0.11, volume: 0.20, filterFreq: 3200, filterType: 'highpass');
+          _tone(ctx, type: 'triangle', freqStart: 1750, freqEnd: 310, startOffset: 0.11, duration: 0.16, volume: 0.12);
         case TokenArchetype.robot:
-          // Sci-fi laser zap
-          _tone(ctx, type: 'sawtooth', freqStart: 1200, freqEnd: 160, startOffset: 0.00, duration: 0.16, volume: 0.12);
-          _tone(ctx, type: 'square', freqStart: 980, freqEnd: 140, startOffset: 0.12, duration: 0.16, volume: 0.08);
+          // Charging servo + twin heavy laser blasts
+          _tone(ctx, type: 'sine', freqStart: 260, freqEnd: 880, startOffset: 0.00, duration: 0.07, volume: 0.11);
+          _tone(ctx, type: 'sawtooth', freqStart: 1350, freqEnd: 150, startOffset: 0.07, duration: 0.16, volume: 0.14);
+          _tone(ctx, type: 'square', freqStart: 1020, freqEnd: 110, startOffset: 0.19, duration: 0.18, volume: 0.11);
         case TokenArchetype.ufo:
-          // Alien beam wobble
-          _tone(ctx, type: 'sine', freqStart: 620, freqEnd: 240, startOffset: 0.00, duration: 0.22, volume: 0.11);
-          _tone(ctx, type: 'sine', freqStart: 880, freqEnd: 410, startOffset: 0.12, duration: 0.20, volume: 0.09);
+          // Sci-fi tractor beam abduction wobble
+          _tone(ctx, type: 'sine', freqStart: 520, freqEnd: 980, startOffset: 0.00, duration: 0.11, volume: 0.13);
+          _tone(ctx, type: 'sine', freqStart: 980, freqEnd: 340, startOffset: 0.10, duration: 0.14, volume: 0.13);
+          _tone(ctx, type: 'sine', freqStart: 760, freqEnd: 1320, startOffset: 0.22, duration: 0.16, volume: 0.11);
         case TokenArchetype.reaper:
-          // Eerie scythe cleave
-          _noise(ctx, startOffset: 0, duration: 0.24, volume: 0.15, filterFreq: 2000, filterType: 'bandpass');
-          _tone(ctx, type: 'sawtooth', freqStart: 310, freqEnd: 90, startOffset: 0, duration: 0.28, volume: 0.10);
+          // Hollow doom bell + eerie scythe cleave
+          _tone(ctx, type: 'sine', freqStart: 220, freqEnd: 205, startOffset: 0.00, duration: 0.45, volume: 0.16);
+          _tone(ctx, type: 'triangle', freqStart: 440, freqEnd: 410, startOffset: 0.00, duration: 0.30, volume: 0.09);
+          _noise(ctx, startOffset: 0.04, duration: 0.26, volume: 0.18, filterFreq: 1850, filterType: 'bandpass');
+          _tone(ctx, type: 'sawtooth', freqStart: 300, freqEnd: 78, startOffset: 0.06, duration: 0.30, volume: 0.11);
         case TokenArchetype.headless:
-          // Spooky boom + whoosh
-          _tone(ctx, type: 'sine', freqStart: 150, freqEnd: 48, startOffset: 0, duration: 0.28, volume: 0.18);
-          _noise(ctx, startOffset: 0.05, duration: 0.22, volume: 0.13, filterFreq: 650, filterType: 'lowpass');
+          // Spectral pumpkin boom + ghostly whoosh
+          _tone(ctx, type: 'sine', freqStart: 170, freqEnd: 42, startOffset: 0.00, duration: 0.32, volume: 0.22);
+          _tone(ctx, type: 'sawtooth', freqStart: 140, freqEnd: 65, startOffset: 0.02, duration: 0.28, volume: 0.10);
+          _noise(ctx, startOffset: 0.05, duration: 0.26, volume: 0.16, filterFreq: 680, filterType: 'lowpass');
         case TokenArchetype.brawler:
-          // Heavy timber smash
-          _tone(ctx, type: 'triangle', freqStart: 180, freqEnd: 55, startOffset: 0, duration: 0.18, volume: 0.20);
-          _noise(ctx, startOffset: 0, duration: 0.12, volume: 0.16, filterFreq: 550, filterType: 'lowpass');
+          // Heavy timber club bonk + wooden crack
+          _tone(ctx, type: 'triangle', freqStart: 240, freqEnd: 52, startOffset: 0.00, duration: 0.20, volume: 0.24);
+          _noise(ctx, startOffset: 0.00, duration: 0.10, volume: 0.20, filterFreq: 750, filterType: 'bandpass');
+          _tone(ctx, type: 'square', freqStart: 160, freqEnd: 44, startOffset: 0.09, duration: 0.12, volume: 0.10);
         case TokenArchetype.starfish:
-          // Bubbly tidal splash
-          _tone(ctx, type: 'sine', freqStart: 300, freqEnd: 680, startOffset: 0.00, duration: 0.10, volume: 0.11);
-          _tone(ctx, type: 'sine', freqStart: 420, freqEnd: 880, startOffset: 0.07, duration: 0.11, volume: 0.10);
-          _noise(ctx, startOffset: 0.04, duration: 0.18, volume: 0.10, filterFreq: 1800, filterType: 'bandpass');
+          // Playful bubbly ocean splash cascade
+          _tone(ctx, type: 'sine', freqStart: 280, freqEnd: 640, startOffset: 0.00, duration: 0.09, volume: 0.13);
+          _tone(ctx, type: 'sine', freqStart: 390, freqEnd: 860, startOffset: 0.07, duration: 0.10, volume: 0.13);
+          _tone(ctx, type: 'sine', freqStart: 520, freqEnd: 1120, startOffset: 0.14, duration: 0.12, volume: 0.11);
+          _noise(ctx, startOffset: 0.05, duration: 0.22, volume: 0.13, filterFreq: 2100, filterType: 'bandpass');
         case TokenArchetype.classic:
-          // Snappy classic pop
-          _tone(ctx, type: 'triangle', freqStart: 460, freqEnd: 140, startOffset: 0, duration: 0.14, volume: 0.14);
+          // Crisp classic wooden knock + bright pop
+          _tone(ctx, type: 'triangle', freqStart: 520, freqEnd: 160, startOffset: 0.00, duration: 0.12, volume: 0.16);
+          _tone(ctx, type: 'sine', freqStart: 780, freqEnd: 340, startOffset: 0.05, duration: 0.09, volume: 0.12);
       }
     } catch (_) {}
   }
