@@ -252,8 +252,26 @@ Future<void> _serveStatic(HttpRequest request, Directory publicDir) async {
 
   request.response.statusCode = HttpStatus.ok;
   request.response.headers.contentType = _contentTypeFor(file.path);
+  request.response.headers.set(
+    HttpHeaders.cacheControlHeader,
+    _cacheControlFor(file.path),
+  );
   await request.response.addStream(file.openRead());
   await request.response.close();
+}
+
+String _cacheControlFor(String path) {
+  final lower = path.toLowerCase();
+  if (lower.endsWith('.html') ||
+      lower.endsWith('.js') ||
+      lower.endsWith('.mjs') ||
+      lower.endsWith('.json') ||
+      lower.endsWith('.otf') ||
+      lower.endsWith('.ttf') ||
+      lower.endsWith('.woff2')) {
+    return 'no-cache, must-revalidate';
+  }
+  return 'public, max-age=3600';
 }
 
 ContentType _contentTypeFor(String path) {

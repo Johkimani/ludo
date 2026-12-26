@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'ludo-pwa-v13';
+﻿const CACHE_NAME = 'ludo-pwa-v14';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -21,6 +21,13 @@ const CORE_ASSETS = [
   './assets/assets/boards/dragon_flame.png',
   './assets/assets/boards/flame.png',
   './assets/assets/boards/space.png',
+  './assets/assets/tokens/back/brawler_back.png',
+  './assets/assets/tokens/back/dragon_back.png',
+  './assets/assets/tokens/back/headless_back.png',
+  './assets/assets/tokens/back/reaper_back.png',
+  './assets/assets/tokens/back/robot_back.png',
+  './assets/assets/tokens/back/runner_back.png',
+  './assets/assets/tokens/back/starfish_back.png',
   './assets/assets/tokens/brawler.png',
   './assets/assets/tokens/dragon.png',
   './assets/assets/tokens/headless.png',
@@ -69,6 +76,7 @@ const NETWORK_FIRST = new Set([
   '/version.json',
   '/manifest.json',
   '/voice.js',
+  '/assets/fonts/MaterialIcons-Regular.otf',
 ]);
 
 self.addEventListener('install', (event) => {
