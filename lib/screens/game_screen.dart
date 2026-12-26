@@ -1214,8 +1214,8 @@ class _GameScreenState extends State<GameScreen>
                   (winner != null ? 52.0 : 0.0) +
                   (showLobbyBanner ? 48.0 : 0.0) +
                   (showReconnectBanner || showSavedRejoin ? 42.0 : 0.0);
-              const double cardRowEstHeight = 62.0;
-              const double gapsHeight = 12.0;
+              const double cardRowEstHeight = 70.0;
+              const double gapsHeight = 16.0;
               final double availableBoardHeight =
                   (constraints.maxHeight -
                           bannerHeight -
@@ -1231,7 +1231,8 @@ class _GameScreenState extends State<GameScreen>
                 child: SizedBox(
                   width: boardSize,
                   child: Column(
-                    mainAxisSize: MainAxisSize.max,
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       if (showReconnectBanner)
                         Container(
@@ -1551,29 +1552,24 @@ class _GameScreenState extends State<GameScreen>
                           _buildHudCard(LudoColor.green, alignRight: true),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Expanded(
-                        child: Center(
-                          child: SizedBox(
-                            width: boardSize,
-                            height: boardSize,
-                            child: LudoBoard(
-                              boardTheme: _controller.boardTheme,
-                              tokens: _controller.allTokens,
-                              movableTokens: canInteract
-                                  ? _controller.validTokensForCurrentTurn
-                                        .toSet()
-                                  : const {},
-                              isMoving: _controller.isAnimatingMove,
-                              captureBurst: _controller.activeCaptureBurst,
-                              onTokenTap: canInteract
-                                  ? _controller.selectToken
-                                  : null,
-                            ),
-                          ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: boardSize,
+                        height: boardSize,
+                        child: LudoBoard(
+                          boardTheme: _controller.boardTheme,
+                          tokens: _controller.allTokens,
+                          movableTokens: canInteract
+                              ? _controller.validTokensForCurrentTurn.toSet()
+                              : const {},
+                          isMoving: _controller.isAnimatingMove,
+                          captureBurst: _controller.activeCaptureBurst,
+                          onTokenTap: canInteract
+                              ? _controller.selectToken
+                              : null,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
