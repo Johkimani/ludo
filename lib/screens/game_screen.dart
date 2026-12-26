@@ -991,9 +991,17 @@ class _GameScreenState extends State<GameScreen>
     final bool showLobbyBanner =
         _controller.isOnline &&
         _controller.onlinePhase == OnlineRoomPhase.lobby;
+    final bool showReconnectBanner =
+        _controller.isOnline &&
+        _controller.connectionStatus != OnlineConnectionStatus.connected;
+    final bool isCompactScreen = MediaQuery.sizeOf(context).width < 520;
+    final bool showSavedRejoin =
+        !_controller.isOnline &&
+        (_controller.lastSavedRoomCode?.isNotEmpty ?? false);
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: isCompactScreen ? 8 : 16,
         title: _controller.isOnline
             ? InkWell(
                 borderRadius: BorderRadius.circular(999),
@@ -1122,11 +1130,19 @@ class _GameScreenState extends State<GameScreen>
           ],
           IconButton(
             tooltip: 'Quick Emote',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            iconSize: 21,
             icon: const Icon(Icons.emoji_emotions_rounded),
             onPressed: _showEmotePicker,
           ),
           IconButton(
             tooltip: SoundFx.isMuted ? 'Unmute Sound' : 'Mute Sound',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            iconSize: 21,
             icon: Icon(
               SoundFx.isMuted
                   ? Icons.volume_off_rounded
@@ -1138,18 +1154,37 @@ class _GameScreenState extends State<GameScreen>
               });
             },
           ),
-          TextButton.icon(
-            onPressed: () => _showOnlineRoomDialog(),
-            icon: Icon(
-              _controller.isOnline
-                  ? Icons.groups_rounded
-                  : Icons.public_rounded,
-              size: 19,
+          if (isCompactScreen)
+            IconButton(
+              tooltip: _controller.isOnline ? 'Lobby' : 'Play Online',
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              iconSize: 21,
+              icon: Icon(
+                _controller.isOnline
+                    ? Icons.groups_rounded
+                    : Icons.public_rounded,
+              ),
+              onPressed: () => _showOnlineRoomDialog(),
+            )
+          else
+            TextButton.icon(
+              onPressed: () => _showOnlineRoomDialog(),
+              icon: Icon(
+                _controller.isOnline
+                    ? Icons.groups_rounded
+                    : Icons.public_rounded,
+                size: 19,
+              ),
+              label: Text(_controller.isOnline ? 'Lobby' : 'Play Online'),
             ),
-            label: Text(_controller.isOnline ? 'Lobby' : 'Play Online'),
-          ),
           IconButton(
             tooltip: 'Players & Rules',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            iconSize: 21,
             icon: const Icon(Icons.tune),
             onPressed: _controller.isOnline
                 ? () => _showOnlineRoomDialog()
@@ -1159,6 +1194,10 @@ class _GameScreenState extends State<GameScreen>
             tooltip: _controller.isOnline && !_controller.isOnlineHost
                 ? 'Only the host can restart'
                 : 'Restart Game',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            iconSize: 21,
             icon: const Icon(Icons.refresh),
             onPressed: (!_controller.isOnline || _controller.isOnlineHost)
                 ? _controller.resetGame
@@ -1173,7 +1212,8 @@ class _GameScreenState extends State<GameScreen>
             builder: (context, constraints) {
               final double bannerHeight =
                   (winner != null ? 52.0 : 0.0) +
-                  (showLobbyBanner ? 48.0 : 0.0);
+                  (showLobbyBanner ? 48.0 : 0.0) +
+                  (showReconnectBanner || showSavedRejoin ? 42.0 : 0.0);
               const double cardRowEstHeight = 62.0;
               const double gapsHeight = 12.0;
               final double availableBoardHeight =
@@ -1193,6 +1233,125 @@ class _GameScreenState extends State<GameScreen>
                   child: Column(
                     mainAxisSize: MainAxisSize.max,
                     children: [
+                      if (showReconnectBanner)
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF92400E),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: const Color(0xFFFCD34D),
+                              width: 1.2,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.wifi_off_rounded,
+                                size: 16,
+                                color: Color(0xFFFCD34D),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  _controller.connectionStatus ==
+                                          OnlineConnectionStatus.reconnecting
+                                      ? 'Reconnecting to room ${_controller.roomCode ?? ""}...'
+                                      : 'Disconnected from room ${_controller.roomCode ?? ""}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: const Color(0xFFFCD34D),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: _controller.retryOnlineReconnect,
+                                child: const Text(
+                                  'Reconnect',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (showSavedRejoin)
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E3A8A),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: const Color(0xFF60A5FA),
+                              width: 1.2,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.restore_rounded,
+                                size: 16,
+                                color: Color(0xFF93C5FD),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Resume room ${_controller.lastSavedRoomCode}?',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: const Color(0xFFFCD34D),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: _controller.rejoinLastSavedRoom,
+                                child: const Text(
+                                  'Rejoin',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       if (showLobbyBanner)
                         Container(
                           width: double.infinity,

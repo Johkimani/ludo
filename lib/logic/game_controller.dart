@@ -194,6 +194,27 @@ class GameController extends ChangeNotifier {
     });
   }
 
+  Future<void> retryOnlineReconnect() async {
+    final client = _multiplayerClient;
+    if (client == null) return;
+    await client.retryReconnect();
+  }
+
+  String? get lastSavedRoomCode => LocalPrefs.getString('ludo.lastRoomCode');
+
+  Future<void> rejoinLastSavedRoom() async {
+    final String? savedCode = LocalPrefs.getString('ludo.lastRoomCode');
+    final String? savedUrl = LocalPrefs.getString('ludo.lastRoomWsUrl');
+    if (savedCode == null || savedCode.isEmpty) return;
+    await joinOnlineRoom(
+      wsUrl: (savedUrl != null && savedUrl.isNotEmpty)
+          ? savedUrl
+          : MultiplayerServerConfig.defaultWsUrl(),
+      roomCode: savedCode,
+      playerName: ClientIdentityStore.getPlayerName() ?? 'Player',
+    );
+  }
+
   bool get isOnline => _isOnline;
   String? get roomCode => _roomCode;
   OnlineRoomPhase get onlinePhase => _onlinePhase;
@@ -256,11 +277,16 @@ class GameController extends ChangeNotifier {
       notifyListeners();
     });
     _roomErrorSub = client.onError.listen((message) {
+      if (message.toLowerCase().contains('was not found') ||
+          message.toLowerCase().contains('no longer active')) {
+        LocalPrefs.setString('ludo.lastRoomCode', '');
+      }
       _onlineError = message;
       onOnlineError?.call(message);
       notifyListeners();
     });
     _leftRoomSub = client.onLeftRoom.listen((_) {
+      LocalPrefs.setString('ludo.lastRoomCode', '');
       _resetToLocalOfflineDefaults();
     });
   }
@@ -444,6 +470,13 @@ class GameController extends ChangeNotifier {
     _isOnline = true;
     _onlineError = null;
     _roomCode = snapshot['roomCode'] as String?;
+    if (_roomCode != null && _roomCode!.isNotEmpty) {
+      LocalPrefs.setString('ludo.lastRoomCode', _roomCode!);
+      final String? url = _multiplayerClient?.serverUrl;
+      if (url != null && url.isNotEmpty) {
+        LocalPrefs.setString('ludo.lastRoomWsUrl', url);
+      }
+    }
     _onlinePhase = OnlineRoomPhase.tryParse(snapshot['phase'] as String?);
     _hostClientId = snapshot['hostClientId'] as String?;
     _localClientId = (snapshot['yourClientId'] as String?) ?? _localClientId;

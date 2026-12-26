@@ -132,7 +132,7 @@ class MultiplayerClient extends ChangeNotifier {
       notifyListeners();
 
       _pingTimer?.cancel();
-      _pingTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      _pingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
         send({'type': 'ping'});
       });
 
@@ -225,13 +225,13 @@ class MultiplayerClient extends ChangeNotifier {
 
     if (_activeRoomCode != null &&
         _activeClientId != null &&
-        _reconnectAttempts < 5) {
+        _reconnectAttempts < 20) {
       _reconnectAttempts++;
       _status = OnlineConnectionStatus.reconnecting;
       _lastError = reason;
       notifyListeners();
 
-      final int delaySeconds = _reconnectAttempts.clamp(1, 5);
+      final int delaySeconds = (_reconnectAttempts).clamp(1, 5);
       _reconnectTimer?.cancel();
       _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
         if (_manualDisconnect || _activeRoomCode == null) return;
@@ -249,6 +249,25 @@ class MultiplayerClient extends ChangeNotifier {
 
     _status = OnlineConnectionStatus.disconnected;
     _emitError(reason);
+  }
+
+  /// Triggers an immediate reconnect attempt to the last active room.
+  Future<void> retryReconnect() async {
+    final String? roomCode = _activeRoomCode;
+    final String? clientId = _activeClientId;
+    if (roomCode == null || clientId == null) return;
+    _manualDisconnect = false;
+    _reconnectTimer?.cancel();
+    _reconnectAttempts = 0;
+    _lastError = null;
+    await _openSocket(
+      initialMessage: {
+        'type': 'join_room',
+        'roomCode': roomCode,
+        'clientId': clientId,
+        'playerName': _activePlayerName ?? 'Player',
+      },
+    );
   }
 
   void send(Map<String, dynamic> message) {
