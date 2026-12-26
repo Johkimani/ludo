@@ -211,7 +211,7 @@ class GameController extends ChangeNotifier {
           ? savedUrl
           : MultiplayerServerConfig.defaultWsUrl(),
       roomCode: savedCode,
-      playerName: ClientIdentityStore.getPlayerName() ?? 'Player',
+      playerName: ClientIdentityStore.getPlayerName(),
     );
   }
 
