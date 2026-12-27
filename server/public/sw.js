@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ludo-pwa-v14';
+const CACHE_NAME = 'ludo-pwa-v16';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -110,21 +110,36 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-async function networkFirst(request, fallbackUrl) {
+async function staleWhileRevalidate(event, request, fallbackUrl) {
   const cache = await caches.open(CACHE_NAME);
-  try {
-    const network = await fetch(request);
+  const cached = await cache.match(request, { ignoreSearch: true }) ||
+    (fallbackUrl ? await cache.match(fallbackUrl, { ignoreSearch: true }) : null);
+
+  const refresh = fetch(request, { cache: 'no-store' }).then(async (network) => {
     if (network && network.ok) {
-      cache.put(request, network.clone());
+      let cacheable = true;
+      if (request.mode === 'navigate') {
+        // Do not replace the cached Flutter app with an intermediary/wake page.
+        const html = await network.clone().text();
+        cacheable = html.includes('flutter_bootstrap.js');
+      }
+      if (cacheable) {
+        await cache.put(request, network.clone());
+        if (request.mode === 'navigate') {
+          await cache.put('./index.html', network.clone());
+        }
+      }
     }
     return network;
+  });
+
+  // Refresh the cache in the background, but let a previously cached app shell
+  // render immediately while a sleeping Render service wakes for online play.
+  event.waitUntil(refresh.then(() => undefined).catch(() => undefined));
+  if (cached) return cached;
+  try {
+    return await refresh;
   } catch (_) {
-    const cached = await caches.match(request, { ignoreSearch: true });
-    if (cached) return cached;
-    if (fallbackUrl) {
-      const fallback = await caches.match(fallbackUrl, { ignoreSearch: true });
-      if (fallback) return fallback;
-    }
     return Response.error();
   }
 }
@@ -153,12 +168,12 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request, './index.html'));
+    event.respondWith(staleWhileRevalidate(event, request, './index.html'));
     return;
   }
 
   if (NETWORK_FIRST.has(url.pathname)) {
-    event.respondWith(networkFirst(request));
+    event.respondWith(staleWhileRevalidate(event, request));
     return;
   }
 

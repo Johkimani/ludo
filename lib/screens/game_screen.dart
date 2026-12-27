@@ -27,7 +27,7 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final GameController _controller = GameController();
   late final AnimationController _celebrationController = AnimationController(
     vsync: this,
@@ -77,6 +77,7 @@ class _GameScreenState extends State<GameScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller.addListener(_onControllerChanged);
     PwaInstall.addListener(_onPwaInstallChanged);
     VoiceCall.addListener(_onVoiceChanged);
@@ -187,6 +188,16 @@ class _GameScreenState extends State<GameScreen>
     setState(() {});
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed &&
+        _controller.isOnline &&
+        _controller.connectionStatus != OnlineConnectionStatus.connected) {
+      _controller.retryOnlineReconnect();
+    }
+  }
+
   void _bindCallEvents() {
     final stream = _controller.onCallEvent;
     if (stream == null || _callSub != null) return;
@@ -197,6 +208,7 @@ class _GameScreenState extends State<GameScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _voiceResyncTimer?.cancel();
     _callSub?.cancel();
     if (VoiceCall.joined) {

@@ -90,6 +90,15 @@ class MultiplayerClient extends ChangeNotifier {
     _serverUrl = wsUrl.trim();
     _activeClientId = clientId;
     _activePlayerName = playerName;
+    // A cold Render instance may reject the first WebSocket attempt before
+    // room_state arrives. Remember the requested room immediately so the
+    // reconnect loop can retry the join while the service wakes.
+    if (initialMessage['type'] == 'join_room') {
+      _activeRoomCode =
+          (initialMessage['roomCode'] as String?)?.trim().toUpperCase();
+    } else {
+      _activeRoomCode = null;
+    }
 
     await _openSocket(initialMessage: initialMessage);
   }
@@ -225,7 +234,7 @@ class MultiplayerClient extends ChangeNotifier {
 
     if (_activeRoomCode != null &&
         _activeClientId != null &&
-        _reconnectAttempts < 20) {
+        _reconnectAttempts < 30) {
       _reconnectAttempts++;
       _status = OnlineConnectionStatus.reconnecting;
       _lastError = reason;

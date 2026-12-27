@@ -1066,7 +1066,7 @@ class _OnlineRoomDialogState extends State<OnlineRoomDialog> {
     final (String label, Color color) = switch (status) {
       OnlineConnectionStatus.connected => ('LIVE', const Color(0xFF4ADE80)),
       OnlineConnectionStatus.connecting => (
-        'CONNECTING',
+        'WAKING SERVER',
         const Color(0xFFFBBF24),
       ),
       OnlineConnectionStatus.reconnecting => (
