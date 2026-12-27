@@ -163,7 +163,10 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
     required double scytheAngle,
     required double cloakTilt,
   }) {
-    // Flip horizontally so the scythe faces RIGHT toward the opponent.
+    // Flip horizontally so the scythe blade points RIGHT toward the opponent.
+    // In this flipped frame:
+    //  - positive angle pulls the TOP blade BACK behind the hood (wind-up)
+    //  - negative angle swings the TOP cutting edge FORWARD & DOWN through the foe!
     return Transform(
       alignment: Alignment.center,
       transform: Matrix4.identity()..scaleByDouble(-1.0, 1.0, 1.0, 1.0),
@@ -248,7 +251,10 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
     required double legPhase,
     required double bodyTilt,
   }) {
-    // Flip horizontally so the club arm swings RIGHT toward the opponent.
+    // Flip horizontally so Timber Cat faces RIGHT toward Mecha Bot.
+    // Because brawler_arm_r.png is his empty fist arm (the original club is
+    // baked into the torso), overlay an animated wooden log club right in
+    // front of his paw so every one of the 3 swings visibly slams the target!
     return Transform(
       alignment: Alignment.center,
       transform: Matrix4.identity()..scaleByDouble(-1.0, 1.0, 1.0, 1.0),
@@ -282,9 +288,69 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
               fallback: 'assets/tokens/brawler.png',
               size: size,
               pivot: const Alignment(0.35, -0.16),
-              angle: clubAngle,
+              angle: clubAngle * 0.45,
+            ),
+            // Animated wooden log club swinging forward onto the opponent.
+            Positioned(
+              left: size * 0.10,
+              top: size * 0.18,
+              width: size * 0.92,
+              height: size * 0.24,
+              child: Transform(
+                alignment: const Alignment(-0.85, 0.5),
+                transform: Matrix4.identity()
+                  ..scaleByDouble(-1.0, 1.0, 1.0, 1.0)
+                  ..rotateZ(clubAngle),
+                child: const CustomPaint(painter: _WoodenClubPainter()),
+              ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// Convincing two-stage KO collapse for Mecha Bot:
+  ///  1) 0.00 -> 0.42: Drops onto his knees, head/torso slumping forward.
+  ///  2) 0.42 -> 1.00: Tips forward from his knees and slams flat face-down.
+  Widget _collapsingRobot({
+    required double size,
+    required double collapseT,
+    required double hitFlash,
+    required double stumbleX,
+    required double stumbleRot,
+  }) {
+    final double kneelT = Curves.easeInCubic.transform(
+      (collapseT / 0.42).clamp(0.0, 1.0),
+    );
+    final double flatT = Curves.bounceOut.transform(
+      ((collapseT - 0.42) / 0.58).clamp(0.0, 1.0),
+    );
+
+    final double legSquashY = 1.0 - 0.42 * kneelT;
+    final double dropToKneesY = size * 0.20 * kneelT;
+    final double slumpRot = -0.22 * kneelT + 1.62 * flatT;
+    final double dropFlatY = size * 0.14 * flatT;
+    final double slideX = size * 0.16 * flatT;
+
+    final Widget robot = ColorFiltered(
+      colorFilter: ColorFilter.mode(
+        Colors.white.withValues(alpha: (hitFlash * 0.7).clamp(0.0, 0.7)),
+        BlendMode.srcATop,
+      ),
+      child: _asset('assets/tokens/robot.png', size),
+    );
+
+    return Transform.translate(
+      offset: Offset(stumbleX + slideX, dropToKneesY + dropFlatY),
+      child: Transform(
+        alignment: Alignment.bottomCenter,
+        transform: Matrix4.identity()
+          ..rotateZ(stumbleRot + slumpRot)
+          ..scaleByDouble(1.0 + 0.06 * kneelT, legSquashY, 1.0, 1.0),
+        child: Opacity(
+          opacity: (1.0 - _seg(flatT, 0.85, 1.0) * 0.18).clamp(0.0, 1.0),
+          child: robot,
         ),
       ),
     );
@@ -312,9 +378,11 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
           final double a1Wind = Curves.easeOut.transform(_seg(t, 0.07, 0.13));
           final double a1Swing = Curves.easeInOutCubic.transform(_seg(t, 0.13, 0.18));
           final double a1Chop = _seg(t, 0.155, 0.29);
-          // Positive pulls scythe back up behind head; negative swings violently down!
-          final double scytheAngle = -0.95 * a1Wind + 2.35 * a1Swing;
-          final double reaperTilt = -0.14 * a1Wind + 0.30 * a1Swing;
+          // Because _articulatedReaper is horizontally flipped, POSITIVE rotates
+          // the TOP blade back behind the hood (wind-up) and NEGATIVE swings the
+          // sharp cutting edge FORWARD & DOWN straight through Fire Drake!
+          final double scytheAngle = 0.85 * a1Wind - 2.05 * a1Swing;
+          final double reaperTilt = 0.14 * a1Wind - 0.28 * a1Swing;
 
           // --- ACT 2: No-Head Ned gallops & smashes head off (0.26 -> 0.56) ---
           final double a2Fade =
@@ -334,58 +402,56 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
           final double hit2 = _seg(t, 0.66, 0.71);
           final double hit3 = _seg(t, 0.71, 0.78);
 
-          double clubAngle = -0.35;
+          double clubAngle = -0.55;
           double catLeapY = 0.0;
           double catTilt = 0.0;
           int hitCount = 0;
           double hitFlash = 0.0;
-          double botKnockX = 0.0;
-          double botKnockY = 0.0;
-          double botRot = 0.0;
+          double botStumbleX = 0.0;
+          double botStumbleRot = 0.0;
+          double botCollapseT = 0.0;
 
           if (hit1 > 0 && hit1 <= 1 && hit2 == 0) {
-            // Strike 1: upward leap & down swing
+            // Strike 1: upward leap & hard overhead club smash
             final double s = math.sin(hit1 * math.pi);
-            catLeapY = -s * 0.26;
+            catLeapY = -s * 0.24;
             clubAngle = hit1 < 0.45
-                ? -1.1 * (hit1 / 0.45)
-                : -1.1 + 2.2 * ((hit1 - 0.45) / 0.55);
-            catTilt = hit1 < 0.45 ? -0.15 : 0.22;
+                ? -1.45 * (hit1 / 0.45)
+                : -1.45 + 1.85 * ((hit1 - 0.45) / 0.55);
+            catTilt = hit1 < 0.45 ? 0.16 : -0.22;
             if (hit1 > 0.55) {
               hitCount = 1;
               hitFlash = 1.0 - ((hit1 - 0.55) / 0.45);
-              botKnockX = 0.06;
-              botRot = 0.18;
+              botStumbleX = 0.04;
+              botStumbleRot = 0.14;
             }
           } else if (hit2 > 0 && hit2 <= 1 && hit3 == 0) {
-            // Strike 2: fierce backhand leap
+            // Strike 2: fierce mid-air downward club whack
             final double s = math.sin(hit2 * math.pi);
-            catLeapY = -s * 0.30;
+            catLeapY = -s * 0.28;
             clubAngle = hit2 < 0.42
-                ? -1.3 * (hit2 / 0.42)
-                : -1.3 + 2.5 * ((hit2 - 0.42) / 0.58);
-            catTilt = hit2 < 0.42 ? -0.20 : 0.28;
+                ? -1.60 * (hit2 / 0.42)
+                : -1.60 + 2.10 * ((hit2 - 0.42) / 0.58);
+            catTilt = hit2 < 0.42 ? 0.20 : -0.26;
             if (hit2 > 0.52) {
               hitCount = 2;
               hitFlash = 1.0 - ((hit2 - 0.52) / 0.48);
-              botKnockX = 0.12;
-              botRot = -0.24;
+              botStumbleX = 0.08;
+              botStumbleRot = -0.18;
             }
           } else if (hit3 > 0) {
-            // Strike 3: huge finishing leap & KO launch!
-            final double s = math.sin(hit3.clamp(0.0, 0.7) / 0.7 * math.pi);
-            catLeapY = -s * 0.38;
-            clubAngle = hit3 < 0.35
-                ? -1.55 * (hit3 / 0.35)
-                : -1.55 + 2.9 * ((hit3 - 0.35) / 0.65).clamp(0.0, 1.0);
-            catTilt = hit3 < 0.35 ? -0.25 : 0.34;
-            if (hit3 > 0.42) {
+            // Strike 3: massive finishing club slam -> Mecha Bot drops to knees, then flat!
+            final double s = math.sin(hit3.clamp(0.0, 0.55) / 0.55 * math.pi);
+            catLeapY = -s * 0.34;
+            clubAngle = hit3 < 0.30
+                ? -1.75 * (hit3 / 0.30)
+                : -1.75 + 2.35 * ((hit3 - 0.30) / 0.35).clamp(0.0, 1.0);
+            catTilt = hit3 < 0.30 ? 0.26 : -0.32;
+            if (hit3 > 0.38) {
               hitCount = 3;
-              final double launch = ((hit3 - 0.42) / 0.58).clamp(0.0, 1.0);
-              hitFlash = (1.0 - launch * 1.4).clamp(0.0, 1.0);
-              botKnockX = 0.14 + launch * 0.68;
-              botKnockY = -math.sin(launch * math.pi) * 0.28;
-              botRot = launch * 3.8;
+              botCollapseT = ((hit3 - 0.38) / 0.62).clamp(0.0, 1.0);
+              hitFlash = (1.0 - botCollapseT * 2.2).clamp(0.0, 1.0);
+              botStumbleX = 0.10;
             }
           }
 
@@ -583,27 +649,15 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
                                 child: Stack(
                                   alignment: Alignment.center,
                                   children: [
-                                    // Opponent (Mecha Bot) knocked back each hit & launched on #3
+                                    // Opponent (Mecha Bot): stumbles, drops to his knees, then falls flat!
                                     Transform.translate(
-                                      offset: Offset(
-                                        minDim * (0.18 + botKnockX),
-                                        minDim * botKnockY,
-                                      ),
-                                      child: Transform.rotate(
-                                        angle: botRot,
-                                        child: ColorFiltered(
-                                          colorFilter: ColorFilter.mode(
-                                            Colors.white.withValues(
-                                              alpha: (hitFlash * 0.65)
-                                                  .clamp(0.0, 0.65),
-                                            ),
-                                            BlendMode.srcATop,
-                                          ),
-                                          child: _asset(
-                                            'assets/tokens/robot.png',
-                                            heroSize * 0.94,
-                                          ),
-                                        ),
+                                      offset: Offset(minDim * 0.18, 0),
+                                      child: _collapsingRobot(
+                                        size: heroSize * 0.94,
+                                        collapseT: botCollapseT,
+                                        hitFlash: hitFlash,
+                                        stumbleX: minDim * botStumbleX,
+                                        stumbleRot: botStumbleRot,
                                       ),
                                     ),
                                     // Timber Cat leaps in & swings wooden club thrice
@@ -728,31 +782,72 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(height: 6),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                            border: Border.all(
-                                              color: const Color(0xFFFCD34D)
-                                                  .withValues(alpha: 0.7),
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              width: (minDim * 0.08)
+                                                  .clamp(18.0, 38.0),
+                                              height: 2,
+                                              decoration: const BoxDecoration(
+                                                gradient: LinearGradient(
+                                                  colors: [
+                                                    Colors.transparent,
+                                                    Color(0xFFFCD34D),
+                                                  ],
+                                                ),
+                                              ),
                                             ),
-                                            color: Colors.black
-                                                .withValues(alpha: 0.35),
-                                          ),
-                                          child: const Text(
-                                            'CLASH OF CHAMPIONS',
-                                            style: TextStyle(
-                                              color: Color(0xFFFDE68A),
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w800,
-                                              letterSpacing: 3.2,
+                                            const SizedBox(width: 10),
+                                            ShaderMask(
+                                              shaderCallback: (bounds) {
+                                                return const LinearGradient(
+                                                  colors: [
+                                                    Color(0xFFFDE68A),
+                                                    Colors.white,
+                                                    Color(0xFFF59E0B),
+                                                  ],
+                                                ).createShader(bounds);
+                                              },
+                                              child: Text(
+                                                'CLASH OF CHAMPIONS',
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: (minDim * 0.052)
+                                                      .clamp(15.0, 24.0),
+                                                  fontWeight: FontWeight.w900,
+                                                  fontStyle: FontStyle.italic,
+                                                  letterSpacing: 3.6,
+                                                  shadows: const [
+                                                    Shadow(
+                                                      color: Color(0xFFF59E0B),
+                                                      blurRadius: 16,
+                                                    ),
+                                                    Shadow(
+                                                      color: Colors.black,
+                                                      blurRadius: 8,
+                                                      offset: Offset(0, 3),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
                                             ),
-                                          ),
+                                            const SizedBox(width: 10),
+                                            Container(
+                                              width: (minDim * 0.08)
+                                                  .clamp(18.0, 38.0),
+                                              height: 2,
+                                              decoration: const BoxDecoration(
+                                                gradient: LinearGradient(
+                                                  colors: [
+                                                    Color(0xFFFCD34D),
+                                                    Colors.transparent,
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ],
                                     ),
@@ -1033,4 +1128,65 @@ class _MovieFxPainter extends CustomPainter {
         oldDelegate.catHitBig != catHitBig ||
         oldDelegate.squadFade != squadFade;
   }
+}
+
+/// Stylized wooden log club with rope-wrapped grip for Timber Cat's 3-hit
+/// combo swing.
+class _WoodenClubPainter extends CustomPainter {
+  const _WoodenClubPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double h = size.height;
+    final double w = size.width;
+
+    final Path clubPath = Path()
+      ..moveTo(0, h * 0.34)
+      ..lineTo(w * 0.30, h * 0.28)
+      ..quadraticBezierTo(w * 0.72, h * 0.04, w * 0.96, h * 0.14)
+      ..quadraticBezierTo(w * 1.02, h * 0.50, w * 0.95, h * 0.86)
+      ..quadraticBezierTo(w * 0.70, h * 0.96, w * 0.30, h * 0.72)
+      ..lineTo(0, h * 0.66)
+      ..close();
+
+    final Rect bounds = Offset.zero & size;
+    canvas.drawPath(
+      clubPath,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFA16207), Color(0xFF78350F), Color(0xFF451A03)],
+        ).createShader(bounds),
+    );
+    canvas.drawPath(
+      clubPath,
+      Paint()
+        ..color = const Color(0xFF291407)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+
+    // Rope-wrapped grip handle on the left end.
+    final Paint rope = Paint()
+      ..color = const Color(0xFFD6B27A)
+      ..strokeWidth = 2.2;
+    for (int i = 0; i < 4; i++) {
+      final double x = w * (0.07 + i * 0.045);
+      canvas.drawLine(Offset(x, h * 0.32), Offset(x, h * 0.68), rope);
+    }
+
+    // Wood knot highlight near the heavy hitting tip.
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(w * 0.76, h * 0.42),
+        width: w * 0.14,
+        height: h * 0.22,
+      ),
+      Paint()..color = const Color(0xFFB45309).withValues(alpha: 0.65),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WoodenClubPainter oldDelegate) => false;
 }
