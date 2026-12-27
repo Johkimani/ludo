@@ -3,7 +3,7 @@ import 'package:ludo_game/widgets/cinematic_intro_overlay.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('CinematicIntroOverlay animates and invokes onComplete', (
+  testWidgets('CinematicIntroOverlay plays all combat acts and completes', (
     WidgetTester tester,
   ) async {
     bool completed = false;
@@ -14,17 +14,25 @@ void main() {
       ),
     );
 
-    // Mid-clash frame
-    await tester.pump(const Duration(milliseconds: 1600));
+    // Act 1: Fire Drake vs. Silent Blades (BURN!)
+    await tester.pump(const Duration(milliseconds: 1900));
     expect(completed, isFalse);
-    expect(find.text('Skip'), findsOneWidget);
+    expect(find.text('BURN!'), findsOneWidget);
 
-    // Title assemble frame
-    await tester.pump(const Duration(milliseconds: 1500));
+    // Act 2: Mecha Bot vs. No-Head Ned (ZAP K.O.!)
+    await tester.pump(const Duration(milliseconds: 2400));
+    expect(find.text('ZAP K.O.!'), findsOneWidget);
+
+    // Act 3: Scythe Guy vs. Timber Cat (SLASH!)
+    await tester.pump(const Duration(milliseconds: 2300));
+    expect(find.text('SLASH!'), findsOneWidget);
+
+    // Act 4: Title crest
+    await tester.pump(const Duration(milliseconds: 1200));
     expect(find.text('LUDO'), findsOneWidget);
     expect(find.text('CLASH OF CHAMPIONS'), findsOneWidget);
 
-    // Finish cleanly within 5s
+    // Finish cleanly
     await tester.pumpAndSettle();
     expect(completed, isTrue);
   });

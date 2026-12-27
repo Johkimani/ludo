@@ -2,11 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// A short (~4.4s), movie-style opening splash overlay featuring the Ludo
-/// champions clashing in an arena before smoothly fading onto the live board.
-///
-/// Designed to sit on top of [GameScreen] inside a [Stack] so assets, sounds,
-/// and online room sync load in the background while the intro plays.
+/// A ~9.2s theatrical opening intro showing the Ludo champions dueling with
+/// signature attacks and K.O. knockbacks before revealing the live board.
 class CinematicIntroOverlay extends StatefulWidget {
   final VoidCallback onComplete;
 
@@ -18,7 +15,7 @@ class CinematicIntroOverlay extends StatefulWidget {
 
 class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
     with SingleTickerProviderStateMixin {
-  static const Duration _duration = Duration(milliseconds: 4400);
+  static const Duration _duration = Duration(milliseconds: 9200);
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
@@ -83,40 +80,72 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, _) {
-          final double t = _controller.value; // 0.0 -> 1.0 over 4.4s
+          final double t = _controller.value; // 0.0 -> 1.0 over 9.2s
 
-          // Overall fade-out onto the live board during the final 0.7s.
-          final double exitFade = 1.0 - Curves.easeInCubic.transform(_seg(t, 0.84, 1.0));
+          final double exitFade =
+              1.0 - Curves.easeInCubic.transform(_seg(t, 0.90, 1.0));
 
-          // Micro screen shake right at the Fire Drake vs. Silent Blades clash.
-          final double shakeT = _seg(t, 0.32, 0.44);
-          final double shakeAmp = shakeT > 0 && shakeT < 1
-              ? (1.0 - shakeT) * 9.0
-              : 0.0;
-          final double shakeX = shakeAmp * math.sin(shakeT * math.pi * 10);
-          final double shakeY = shakeAmp * math.cos(shakeT * math.pi * 8) * 0.6;
-
-          // Letterbox bars slide in for a theatrical widescreen feel.
+          // Widescreen cinema letterbox bars.
           final double barFactor =
-              Curves.easeOutCubic.transform(_seg(t, 0.0, 0.14)) *
-              (1.0 - Curves.easeInCubic.transform(_seg(t, 0.78, 0.94)));
+              Curves.easeOutCubic.transform(_seg(t, 0.0, 0.08)) *
+              (1.0 - Curves.easeInCubic.transform(_seg(t, 0.87, 0.97)));
 
-          // Scene 1: Fire Drake (left) vs Silent Blades (right) clash.
-          final double clashIn = Curves.easeOutBack.transform(_seg(t, 0.14, 0.34));
-          final double clashHold = 1.0 - Curves.easeInCubic.transform(_seg(t, 0.48, 0.60));
-          final double clashOpacity = (_seg(t, 0.10, 0.18) * clashHold).clamp(0.0, 1.0);
-          final double impactT = _seg(t, 0.32, 0.56);
+          // --- ACT 1: Fire Drake vs. Silent Blades (0.00 -> 0.30) ---
+          final double act1In =
+              Curves.easeOutBack.transform(_seg(t, 0.02, 0.12));
+          final double act1Fade =
+              (_seg(t, 0.01, 0.06) * (1.0 - _seg(t, 0.25, 0.31)))
+                  .clamp(0.0, 1.0);
+          final double fireBeamT = _seg(t, 0.11, 0.22);
+          final double slashT = _seg(t, 0.14, 0.24);
+          final double act1Impact = _seg(t, 0.15, 0.28);
 
-          // Scene 2: Four champions assemble around the arena.
-          final double squadIn = Curves.easeOutBack.transform(_seg(t, 0.46, 0.68));
+          // --- ACT 2: Mecha Bot vs. No-Head Ned (0.27 -> 0.57) ---
+          final double act2In =
+              Curves.easeOutBack.transform(_seg(t, 0.28, 0.37));
+          final double act2Fade =
+              (_seg(t, 0.27, 0.32) * (1.0 - _seg(t, 0.52, 0.58)))
+                  .clamp(0.0, 1.0);
+          final double laserT = _seg(t, 0.36, 0.48);
+          final double act2Hit = _seg(t, 0.40, 0.55);
+
+          // --- ACT 3: Scythe Guy vs. Timber Cat (0.53 -> 0.80) ---
+          final double act3In =
+              Curves.easeOutBack.transform(_seg(t, 0.54, 0.63));
+          final double act3Fade =
+              (_seg(t, 0.53, 0.58) * (1.0 - _seg(t, 0.75, 0.81)))
+                  .clamp(0.0, 1.0);
+          final double scytheSlashT = _seg(t, 0.62, 0.73);
+          final double act3Hit = _seg(t, 0.65, 0.79);
+
+          // --- ACT 4: Assemble + Hero Title Crest (0.74 -> 1.00) ---
+          final double squadIn =
+              Curves.easeOutBack.transform(_seg(t, 0.74, 0.86));
           final double squadFade =
-              (_seg(t, 0.44, 0.54) * (1.0 - _seg(t, 0.82, 0.92))).clamp(0.0, 1.0);
-
-          // Scene 3: Hero LUDO emblem punch & shimmer.
-          final double titleIn = Curves.easeOutBack.transform(_seg(t, 0.56, 0.74));
+              (_seg(t, 0.74, 0.80) * (1.0 - _seg(t, 0.92, 1.0)))
+                  .clamp(0.0, 1.0);
+          final double titleIn =
+              Curves.easeOutBack.transform(_seg(t, 0.77, 0.88));
           final double titleOpacity =
-              (_seg(t, 0.54, 0.64) * (1.0 - _seg(t, 0.88, 1.0))).clamp(0.0, 1.0);
-          final double shimmerT = _seg(t, 0.66, 0.86);
+              (_seg(t, 0.76, 0.82) * (1.0 - _seg(t, 0.92, 1.0)))
+                  .clamp(0.0, 1.0);
+          final double shimmerT = _seg(t, 0.82, 0.95);
+
+          // Combined micro screen-shake on all three impacts.
+          double shakeAmp = 0.0;
+          double shakePhase = 0.0;
+          if (act1Impact > 0 && act1Impact < 0.7) {
+            shakeAmp = (1.0 - act1Impact / 0.7) * 9.0;
+            shakePhase = act1Impact * math.pi * 12;
+          } else if (act2Hit > 0 && act2Hit < 0.7) {
+            shakeAmp = (1.0 - act2Hit / 0.7) * 10.0;
+            shakePhase = act2Hit * math.pi * 14;
+          } else if (act3Hit > 0 && act3Hit < 0.7) {
+            shakeAmp = (1.0 - act3Hit / 0.7) * 11.0;
+            shakePhase = act3Hit * math.pi * 12;
+          }
+          final double shakeX = shakeAmp * math.sin(shakePhase);
+          final double shakeY = shakeAmp * math.cos(shakePhase * 0.85) * 0.6;
 
           return Opacity(
             opacity: exitFade,
@@ -127,14 +156,14 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
                   final double w = constraints.maxWidth;
                   final double h = constraints.maxHeight;
                   final double minDim = math.min(w, h);
-                  final double barHeight = (h * 0.085).clamp(24.0, 56.0) * barFactor;
-                  final double heroSize = (minDim * 0.34).clamp(110.0, 185.0);
-                  final double sideSize = (minDim * 0.24).clamp(76.0, 130.0);
+                  final double barHeight =
+                      (h * 0.08).clamp(22.0, 52.0) * barFactor;
+                  final double heroSize = (minDim * 0.34).clamp(108.0, 182.0);
+                  final double sideSize = (minDim * 0.23).clamp(72.0, 124.0);
 
                   return Stack(
                     fit: StackFit.expand,
                     children: [
-                      // Deep cinematic arena backdrop + speed rays + shockwave.
                       Transform.translate(
                         offset: Offset(shakeX, shakeY),
                         child: Stack(
@@ -144,111 +173,211 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
                               decoration: BoxDecoration(
                                 gradient: RadialGradient(
                                   center: Alignment(0, -0.05),
-                                  radius: 0.95,
+                                  radius: 0.98,
                                   colors: [
                                     Color(0xFF1E3A8A),
-                                    Color(0xFF111827),
-                                    Color(0xFF050814),
+                                    Color(0xFF0F172A),
+                                    Color(0xFF040712),
                                   ],
                                 ),
                               ),
                             ),
                             CustomPaint(
-                              painter: _ArenaFxPainter(
+                              painter: _ArenaCombatFxPainter(
                                 progress: t,
-                                impactT: impactT,
+                                fireBeamT: fireBeamT * act1Fade,
+                                slashT: slashT * act1Fade,
+                                laserT: laserT * act2Fade,
+                                scytheSlashT: scytheSlashT * act3Fade,
+                                impact1: act1Impact,
+                                impact2: act2Hit,
+                                impact3: act3Hit,
                                 squadFade: squadFade,
                               ),
                             ),
 
-                            // Scene 1: Fire Drake vs. Silent Blades clash.
-                            if (clashOpacity > 0.01)
+                            // ACT 1: Fire Drake breathes flame & Silent Blades slashes
+                            if (act1Fade > 0.01)
                               Opacity(
-                                opacity: clashOpacity,
+                                opacity: act1Fade,
                                 child: Stack(
                                   alignment: Alignment.center,
                                   children: [
-                                    // Fire Drake swoops in from the left.
+                                    // Fire Drake (attacker)
                                     Transform.translate(
                                       offset: Offset(
-                                        (-w * 0.55) * (1.0 - clashIn) - heroSize * 0.34,
-                                        -h * 0.04 * (1.0 - clashIn),
+                                        (-w * 0.55) * (1.0 - act1In) -
+                                            minDim * 0.24,
+                                        -h * 0.03 * (1.0 - act1In),
                                       ),
-                                      child: Transform.rotate(
-                                        angle: 0.14 * (1.0 - impactT),
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: const Color(0xFFFF6D00)
-                                                    .withValues(alpha: 0.55),
-                                                blurRadius: 42,
-                                                spreadRadius: 6,
-                                              ),
-                                            ],
-                                          ),
-                                          child: _fighterSprite(
-                                            'assets/tokens/dragon.png',
-                                            heroSize,
-                                          ),
-                                        ),
+                                      child: _fighterWithGlow(
+                                        'assets/tokens/dragon.png',
+                                        heroSize,
+                                        const Color(0xFFFF6D00),
                                       ),
                                     ),
-                                    // Silent Blades dashes in from the right.
+                                    // Silent Blades (struck & knocked back slightly)
                                     Transform.translate(
                                       offset: Offset(
-                                        (w * 0.55) * (1.0 - clashIn) + heroSize * 0.34,
-                                        h * 0.04 * (1.0 - clashIn),
+                                        (w * 0.55) * (1.0 - act1In) +
+                                            minDim * 0.24 +
+                                            act1Impact * minDim * 0.16,
+                                        -act1Impact * minDim * 0.06,
                                       ),
                                       child: Transform.rotate(
-                                        angle: -0.14 * (1.0 - impactT),
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: const Color(0xFF38BDF8)
-                                                    .withValues(alpha: 0.55),
-                                                blurRadius: 42,
-                                                spreadRadius: 6,
-                                              ),
-                                            ],
-                                          ),
-                                          child: _fighterSprite(
+                                        angle: act1Impact * 0.42,
+                                        child: Opacity(
+                                          opacity:
+                                              (1.0 - act1Impact * 0.45)
+                                                  .clamp(0.0, 1.0),
+                                          child: _fighterWithGlow(
                                             'assets/tokens/runner.png',
-                                            heroSize * 0.94,
+                                            heroSize * 0.92,
+                                            const Color(0xFF38BDF8),
                                             flipX: true,
                                           ),
                                         ),
                                       ),
                                     ),
-                                    // Clash flash & sparks burst at impact.
-                                    if (impactT > 0 && impactT < 1)
-                                      Container(
-                                        width: minDim * (0.20 + 0.55 * impactT),
-                                        height: minDim * (0.20 + 0.55 * impactT),
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: const Color(0xFFFDE047)
-                                                .withValues(alpha: 1.0 - impactT),
-                                            width: 4.5 * (1.0 - impactT * 0.6),
-                                          ),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: const Color(0xFFFF9800)
-                                                  .withValues(alpha: 0.65 * (1.0 - impactT)),
-                                              blurRadius: 30,
-                                            ),
-                                          ],
+                                    if (act1Impact > 0.12 && act1Impact < 0.85)
+                                      _koBadge(
+                                        label: 'BURN!',
+                                        color: const Color(0xFFFF7043),
+                                        offset: Offset(
+                                          minDim * 0.22,
+                                          -heroSize * 0.62,
+                                        ),
+                                        scale: Curves.elasticOut.transform(
+                                          _seg(act1Impact, 0.12, 0.55),
                                         ),
                                       ),
                                   ],
                                 ),
                               ),
 
-                            // Scene 2: Champions assemble from all 4 corners.
+                            // ACT 2: Mecha Bot fires twin laser & KOs No-Head Ned
+                            if (act2Fade > 0.01)
+                              Opacity(
+                                opacity: act2Fade,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    // Mecha Bot (attacker)
+                                    Transform.translate(
+                                      offset: Offset(
+                                        (-w * 0.55) * (1.0 - act2In) -
+                                            minDim * 0.24,
+                                        0,
+                                      ),
+                                      child: _fighterWithGlow(
+                                        'assets/tokens/robot.png',
+                                        heroSize,
+                                        const Color(0xFF38BDF8),
+                                      ),
+                                    ),
+                                    // No-Head Ned (hit & spun away)
+                                    Transform.translate(
+                                      offset: Offset(
+                                        (w * 0.55) * (1.0 - act2In) +
+                                            minDim * 0.24 +
+                                            act2Hit * minDim * 0.22,
+                                        -act2Hit * minDim * 0.09,
+                                      ),
+                                      child: Transform.rotate(
+                                        angle: act2Hit * 0.65,
+                                        child: Opacity(
+                                          opacity:
+                                              (1.0 - act2Hit * 0.6)
+                                                  .clamp(0.0, 1.0),
+                                          child: _fighterWithGlow(
+                                            'assets/tokens/headless.png',
+                                            heroSize * 0.94,
+                                            const Color(0xFFFF9800),
+                                            flipX: true,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    if (act2Hit > 0.10 && act2Hit < 0.85)
+                                      _koBadge(
+                                        label: 'ZAP K.O.!',
+                                        color: const Color(0xFF38BDF8),
+                                        offset: Offset(
+                                          minDim * 0.22,
+                                          -heroSize * 0.60,
+                                        ),
+                                        scale: Curves.elasticOut.transform(
+                                          _seg(act2Hit, 0.10, 0.55),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+
+                            // ACT 3: Scythe Guy cleaves Timber Cat
+                            if (act3Fade > 0.01)
+                              Opacity(
+                                opacity: act3Fade,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    // Scythe Guy gliding forward
+                                    Transform.translate(
+                                      offset: Offset(
+                                        (-w * 0.52) * (1.0 - act3In) -
+                                            minDim * 0.22 +
+                                            scytheSlashT * minDim * 0.14,
+                                        math.sin(scytheSlashT * math.pi) *
+                                            -14.0,
+                                      ),
+                                      child: _fighterWithGlow(
+                                        'assets/tokens/reaper.png',
+                                        heroSize,
+                                        const Color(0xFF818CF8),
+                                        flipX: true,
+                                      ),
+                                    ),
+                                    // Timber Cat knocked tumbling away
+                                    Transform.translate(
+                                      offset: Offset(
+                                        (w * 0.52) * (1.0 - act3In) +
+                                            minDim * 0.24 +
+                                            act3Hit * minDim * 0.24,
+                                        -math.sin(act3Hit * math.pi) *
+                                            minDim *
+                                            0.18,
+                                      ),
+                                      child: Transform.rotate(
+                                        angle: act3Hit * 1.1,
+                                        child: Opacity(
+                                          opacity:
+                                              (1.0 - act3Hit * 0.6)
+                                                  .clamp(0.0, 1.0),
+                                          child: _fighterWithGlow(
+                                            'assets/tokens/brawler.png',
+                                            heroSize * 0.90,
+                                            const Color(0xFFFBBF24),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    if (act3Hit > 0.10 && act3Hit < 0.85)
+                                      _koBadge(
+                                        label: 'SLASH!',
+                                        color: const Color(0xFFA78BFA),
+                                        offset: Offset(
+                                          minDim * 0.20,
+                                          -heroSize * 0.60,
+                                        ),
+                                        scale: Curves.elasticOut.transform(
+                                          _seg(act3Hit, 0.10, 0.55),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+
+                            // ACT 4: Champions assemble around the golden LUDO crest
                             if (squadFade > 0.01)
                               Opacity(
                                 opacity: squadFade,
@@ -256,34 +385,34 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
                                   alignment: Alignment.center,
                                   children: [
                                     _cornerFighter(
-                                      asset: 'assets/tokens/robot.png',
+                                      asset: 'assets/tokens/dragon.png',
                                       size: sideSize,
                                       dx: -minDim * 0.30,
-                                      dy: -minDim * 0.24,
+                                      dy: -minDim * 0.25,
+                                      enter: squadIn,
+                                      glow: const Color(0xFFFF7043),
+                                    ),
+                                    _cornerFighter(
+                                      asset: 'assets/tokens/robot.png',
+                                      size: sideSize,
+                                      dx: minDim * 0.30,
+                                      dy: -minDim * 0.25,
                                       enter: squadIn,
                                       glow: const Color(0xFF38BDF8),
                                     ),
                                     _cornerFighter(
                                       asset: 'assets/tokens/reaper.png',
                                       size: sideSize,
-                                      dx: minDim * 0.30,
-                                      dy: -minDim * 0.24,
+                                      dx: -minDim * 0.30,
+                                      dy: minDim * 0.25,
                                       enter: squadIn,
                                       glow: const Color(0xFF818CF8),
                                     ),
                                     _cornerFighter(
-                                      asset: 'assets/tokens/headless.png',
-                                      size: sideSize,
-                                      dx: -minDim * 0.30,
-                                      dy: minDim * 0.24,
-                                      enter: squadIn,
-                                      glow: const Color(0xFFFF9800),
-                                    ),
-                                    _cornerFighter(
-                                      asset: 'assets/tokens/brawler.png',
+                                      asset: 'assets/tokens/runner.png',
                                       size: sideSize,
                                       dx: minDim * 0.30,
-                                      dy: minDim * 0.24,
+                                      dy: minDim * 0.25,
                                       enter: squadIn,
                                       glow: const Color(0xFFFBBF24),
                                     ),
@@ -291,7 +420,6 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
                                 ),
                               ),
 
-                            // Scene 3: Theatrical Hero Title Crest.
                             if (titleOpacity > 0.01)
                               Center(
                                 child: Opacity(
@@ -303,9 +431,13 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
                                       children: [
                                         ShaderMask(
                                           shaderCallback: (bounds) {
-                                            final double slide = -0.4 + 1.8 * shimmerT;
+                                            final double slide =
+                                                -0.4 + 1.8 * shimmerT;
                                             return LinearGradient(
-                                              begin: Alignment(slide - 0.5, -0.3),
+                                              begin: Alignment(
+                                                slide - 0.5,
+                                                -0.3,
+                                              ),
                                               end: Alignment(slide + 0.5, 0.3),
                                               colors: const [
                                                 Color(0xFFF59E0B),
@@ -318,7 +450,8 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
                                           child: Text(
                                             'LUDO',
                                             style: TextStyle(
-                                              fontSize: (minDim * 0.16).clamp(48.0, 82.0),
+                                              fontSize: (minDim * 0.16)
+                                                  .clamp(48.0, 82.0),
                                               fontWeight: FontWeight.w900,
                                               letterSpacing: 10,
                                               color: Colors.white,
@@ -343,12 +476,14 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
                                             vertical: 4,
                                           ),
                                           decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(999),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
                                             border: Border.all(
                                               color: const Color(0xFFFCD34D)
                                                   .withValues(alpha: 0.7),
                                             ),
-                                            color: Colors.black.withValues(alpha: 0.35),
+                                            color: Colors.black
+                                                .withValues(alpha: 0.35),
                                           ),
                                           child: const Text(
                                             'CLASH OF CHAMPIONS',
@@ -369,7 +504,7 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
                         ),
                       ),
 
-                      // Top & bottom cinema letterbox bars.
+                      // Cinema letterbox bars.
                       Positioned(
                         top: 0,
                         left: 0,
@@ -385,14 +520,18 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
                         child: const ColoredBox(color: Colors.black),
                       ),
 
-                      // Subtle Skip button so returning players can jump right in.
+                      // Skip button.
                       Positioned(
-                        top: math.max(12.0, MediaQuery.paddingOf(context).top + 8),
+                        top: math.max(
+                          12.0,
+                          MediaQuery.paddingOf(context).top + 8,
+                        ),
                         right: 14,
                         child: TextButton.icon(
                           style: TextButton.styleFrom(
                             foregroundColor: Colors.white70,
-                            backgroundColor: Colors.black.withValues(alpha: 0.45),
+                            backgroundColor:
+                                Colors.black.withValues(alpha: 0.45),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 6,
@@ -424,6 +563,64 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
     );
   }
 
+  Widget _fighterWithGlow(
+    String asset,
+    double size,
+    Color glow, {
+    bool flipX = false,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: glow.withValues(alpha: 0.52),
+            blurRadius: 40,
+            spreadRadius: 5,
+          ),
+        ],
+      ),
+      child: _fighterSprite(asset, size, flipX: flipX),
+    );
+  }
+
+  Widget _koBadge({
+    required String label,
+    required Color color,
+    required Offset offset,
+    required double scale,
+  }) {
+    return Transform.translate(
+      offset: offset,
+      child: Transform.scale(
+        scale: scale.clamp(0.0, 1.35),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white, width: 2),
+            boxShadow: [
+              BoxShadow(
+                color: color.withValues(alpha: 0.7),
+                blurRadius: 16,
+              ),
+            ],
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1.2,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _cornerFighter({
     required String asset,
     required double size,
@@ -437,46 +634,47 @@ class _CinematicIntroOverlayState extends State<CinematicIntroOverlay>
       offset: Offset(dx * offsetFactor, dy * offsetFactor),
       child: Transform.scale(
         scale: 0.55 + 0.45 * enter,
-        child: Container(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: glow.withValues(alpha: 0.42),
-                blurRadius: 28,
-                spreadRadius: 2,
-              ),
-            ],
-          ),
-          child: _fighterSprite(asset, size),
-        ),
+        child: _fighterWithGlow(asset, size, glow),
       ),
     );
   }
 }
 
-class _ArenaFxPainter extends CustomPainter {
+class _ArenaCombatFxPainter extends CustomPainter {
   final double progress;
-  final double impactT;
+  final double fireBeamT;
+  final double slashT;
+  final double laserT;
+  final double scytheSlashT;
+  final double impact1;
+  final double impact2;
+  final double impact3;
   final double squadFade;
 
-  const _ArenaFxPainter({
+  const _ArenaCombatFxPainter({
     required this.progress,
-    required this.impactT,
+    required this.fireBeamT,
+    required this.slashT,
+    required this.laserT,
+    required this.scytheSlashT,
+    required this.impact1,
+    required this.impact2,
+    required this.impact3,
     required this.squadFade,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final Offset center = Offset(size.width / 2, size.height / 2);
+    final double minDim = size.shortestSide;
     final double maxRadius = size.longestSide * 0.72;
 
-    // Rotating subtle cinematic sunburst rays.
+    // Rotating cinematic sunburst rays.
     final Paint rayPaint = Paint()
-      ..color = const Color(0xFFFCD34D).withValues(alpha: 0.045 + 0.04 * squadFade)
+      ..color = const Color(0xFFFCD34D).withValues(alpha: 0.04 + 0.045 * squadFade)
       ..style = PaintingStyle.fill;
     const int rayCount = 12;
-    final double baseAngle = progress * 0.55;
+    final double baseAngle = progress * 0.5;
     for (int i = 0; i < rayCount; i++) {
       final double a0 = baseAngle + (i * 2 * math.pi / rayCount);
       final double a1 = a0 + math.pi / (rayCount * 2.4);
@@ -494,31 +692,152 @@ class _ArenaFxPainter extends CustomPainter {
       canvas.drawPath(path, rayPaint);
     }
 
-    // Golden sparks flying outward when Fire Drake and Silent Blades collide.
-    if (impactT > 0 && impactT < 1) {
-      final Paint sparkPaint = Paint()..style = PaintingStyle.fill;
-      const int sparkCount = 18;
-      for (int i = 0; i < sparkCount; i++) {
-        final double angle = (i * 2 * math.pi / sparkCount) + (i.isEven ? 0.1 : -0.1);
-        final double dist =
-            (28 + (i % 3) * 18) + impactT * (size.shortestSide * (0.36 + (i % 4) * 0.06));
-        final Offset pt = Offset(
-          center.dx + math.cos(angle) * dist,
-          center.dy + math.sin(angle) * dist,
-        );
-        sparkPaint.color = (i.isEven
-                ? const Color(0xFFFDE047)
-                : const Color(0xFFFF7043))
-            .withValues(alpha: (1.0 - impactT).clamp(0.0, 1.0));
-        canvas.drawCircle(pt, (4.5 - 2.5 * impactT).clamp(1.2, 5.0), sparkPaint);
-      }
+    // Act 1: Fire Drake blazing flame stream.
+    if (fireBeamT > 0 && fireBeamT < 1) {
+      final double startX = center.dx - minDim * 0.16;
+      final double endX = startX + (minDim * 0.44) * math.sin(fireBeamT * math.pi);
+      final Rect beamRect = Rect.fromLTRB(
+        startX,
+        center.dy - 16,
+        endX.clamp(startX + 4, size.width),
+        center.dy + 16,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(beamRect, const Radius.circular(18)),
+        Paint()
+          ..shader = const LinearGradient(
+            colors: [Color(0xFFFFF176), Color(0xFFFF9800), Color(0xFFFF3D00)],
+          ).createShader(beamRect)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(beamRect.deflate(5), const Radius.circular(12)),
+        Paint()..color = const Color(0xFFFFFDE7).withValues(alpha: 0.9),
+      );
+    }
+
+    // Act 1: Silent Blades silver slash arc.
+    if (slashT > 0 && slashT < 1) {
+      final Paint slashPaint = Paint()
+        ..color = Colors.white.withValues(alpha: (1.0 - slashT).clamp(0.0, 1.0))
+        ..strokeWidth = 6 * (1.0 - slashT * 0.5)
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke;
+      final Rect arcRect = Rect.fromCenter(
+        center: Offset(center.dx + minDim * 0.08, center.dy),
+        width: minDim * 0.42,
+        height: minDim * 0.42,
+      );
+      canvas.drawArc(arcRect, -0.8, 1.7 * slashT, false, slashPaint);
+    }
+
+    // Act 2: Mecha Bot twin cyan laser beam.
+    if (laserT > 0 && laserT < 1) {
+      final double startX = center.dx - minDim * 0.16;
+      final double endX = startX + (minDim * 0.56) * laserT;
+      final Paint glowPaint = Paint()
+        ..color = const Color(0xFF38BDF8)
+            .withValues(alpha: (1.0 - laserT * 0.4).clamp(0.0, 1.0))
+        ..strokeWidth = 14
+        ..strokeCap = StrokeCap.round;
+      final Paint corePaint = Paint()
+        ..color = Colors.white
+            .withValues(alpha: (1.0 - laserT * 0.3).clamp(0.0, 1.0))
+        ..strokeWidth = 5
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(startX, center.dy - 8),
+        Offset(endX, center.dy - 8),
+        glowPaint,
+      );
+      canvas.drawLine(
+        Offset(startX, center.dy - 8),
+        Offset(endX, center.dy - 8),
+        corePaint,
+      );
+    }
+
+    // Act 3: Scythe Guy glowing purple-silver crescent cleave.
+    if (scytheSlashT > 0 && scytheSlashT < 1) {
+      final Paint cleave = Paint()
+        ..color = const Color(0xFFC4B5FD)
+            .withValues(alpha: (1.0 - scytheSlashT).clamp(0.0, 1.0))
+        ..strokeWidth = 12 * (1.0 - scytheSlashT * 0.55)
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke;
+      final Rect arcRect = Rect.fromCenter(
+        center: Offset(center.dx + minDim * 0.12, center.dy),
+        width: minDim * 0.56,
+        height: minDim * 0.48,
+      );
+      canvas.drawArc(arcRect, -1.25, 2.5 * scytheSlashT, false, cleave);
+    }
+
+    // Reusable spark bursts for all 3 impacts.
+    _paintSparks(
+      canvas,
+      Offset(center.dx + minDim * 0.22, center.dy),
+      minDim,
+      impact1,
+      const Color(0xFFFF7043),
+      const Color(0xFFFDE047),
+    );
+    _paintSparks(
+      canvas,
+      Offset(center.dx + minDim * 0.24, center.dy),
+      minDim,
+      impact2,
+      const Color(0xFF38BDF8),
+      Colors.white,
+    );
+    _paintSparks(
+      canvas,
+      Offset(center.dx + minDim * 0.20, center.dy),
+      minDim,
+      impact3,
+      const Color(0xFFA78BFA),
+      const Color(0xFFE9D5FF),
+    );
+  }
+
+  void _paintSparks(
+    Canvas canvas,
+    Offset origin,
+    double minDim,
+    double t,
+    Color c1,
+    Color c2,
+  ) {
+    if (t <= 0 || t >= 1) return;
+    final Paint ring = Paint()
+      ..color = c2.withValues(alpha: (1.0 - t).clamp(0.0, 1.0))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.0 * (1.0 - t * 0.6);
+    canvas.drawCircle(origin, minDim * (0.06 + 0.28 * t), ring);
+
+    final Paint spark = Paint()..style = PaintingStyle.fill;
+    for (int i = 0; i < 14; i++) {
+      final double a = (i * 2 * math.pi / 14) + 0.12;
+      final double dist = (18 + (i % 3) * 12) + t * minDim * 0.30;
+      spark.color = (i.isEven ? c1 : c2).withValues(alpha: (1.0 - t).clamp(0.0, 1.0));
+      canvas.drawCircle(
+        Offset(origin.dx + math.cos(a) * dist, origin.dy + math.sin(a) * dist),
+        (4.5 - 2.6 * t).clamp(1.0, 4.5),
+        spark,
+      );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _ArenaFxPainter oldDelegate) {
+  bool shouldRepaint(covariant _ArenaCombatFxPainter oldDelegate) {
     return oldDelegate.progress != progress ||
-        oldDelegate.impactT != impactT ||
+        oldDelegate.fireBeamT != fireBeamT ||
+        oldDelegate.slashT != slashT ||
+        oldDelegate.laserT != laserT ||
+        oldDelegate.scytheSlashT != scytheSlashT ||
+        oldDelegate.impact1 != impact1 ||
+        oldDelegate.impact2 != impact2 ||
+        oldDelegate.impact3 != impact3 ||
         oldDelegate.squadFade != squadFade;
   }
 }
