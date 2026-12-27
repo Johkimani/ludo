@@ -3,7 +3,7 @@ import 'package:ludo_game/widgets/cinematic_intro_overlay.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('CinematicIntroOverlay plays all combat acts and completes', (
+  testWidgets('CinematicIntroOverlay plays Scythe, Horseman, and Timber Cat duels', (
     WidgetTester tester,
   ) async {
     bool completed = false;
@@ -14,21 +14,25 @@ void main() {
       ),
     );
 
-    // Act 1: Fire Drake vs. Silent Blades (BURN!)
-    await tester.pump(const Duration(milliseconds: 1900));
+    // Act 1: Scythe Guy cleaves opponent
+    await tester.pump(const Duration(milliseconds: 2100));
     expect(completed, isFalse);
-    expect(find.text('BURN!'), findsOneWidget);
+    expect(find.text('CLEAVE!'), findsOneWidget);
 
-    // Act 2: Mecha Bot vs. No-Head Ned (ZAP K.O.!)
-    await tester.pump(const Duration(milliseconds: 2400));
-    expect(find.text('ZAP K.O.!'), findsOneWidget);
+    // Act 2: No-Head Ned gallops & smashes head off
+    await tester.pump(const Duration(milliseconds: 2700));
+    expect(find.text('HEAD SHOT!'), findsOneWidget);
 
-    // Act 3: Scythe Guy vs. Timber Cat (SLASH!)
-    await tester.pump(const Duration(milliseconds: 2300));
-    expect(find.text('SLASH!'), findsOneWidget);
+    // Act 3: Timber Cat leaps & lands 3 club hits
+    await tester.pump(const Duration(milliseconds: 2050));
+    expect(find.text('WHACK! (1)'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 520));
+    expect(find.text('BONK! (2)'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('K.O.!! (3)'), findsOneWidget);
 
     // Act 4: Title crest
-    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pump(const Duration(milliseconds: 1100));
     expect(find.text('LUDO'), findsOneWidget);
     expect(find.text('CLASH OF CHAMPIONS'), findsOneWidget);
 

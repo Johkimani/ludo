@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ludo-pwa-v19';
+const CACHE_NAME = 'ludo-pwa-v20';
 const CORE_ASSETS = [
   './',
   './index.html',
