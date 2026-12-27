@@ -9,6 +9,7 @@ import 'package:ludo_game/models/online_models.dart';
 import 'package:ludo_game/models/player.dart';
 import 'package:ludo_game/models/token.dart';
 import 'package:ludo_game/services/client_identity.dart';
+import 'package:ludo_game/services/match_history_store.dart';
 import 'package:ludo_game/services/multiplayer_client.dart';
 import 'package:ludo_game/utils/local_prefs.dart';
 import 'package:ludo_game/utils/sound_fx.dart';
@@ -67,6 +68,7 @@ class GameController extends ChangeNotifier {
   DiceStyle _diceStyle = DiceStyle.classic;
   BoardTheme _boardTheme = BoardTheme.classic;
   Player? _winner;
+  bool _recordedMatchOutcome = false;
   CaptureBurstEvent? _activeCaptureBurst;
 
   final Map<LudoColor, bool> _hasCapturedOpponent = {
@@ -454,6 +456,7 @@ class GameController extends ChangeNotifier {
     }
     _roomPreview = null;
     _onlineNotice = null;
+    _recordedMatchOutcome = false;
     _rematchReadyColors.clear();
     for (final color in LudoColor.values) {
       _hasCapturedOpponent[color] = false;
@@ -588,6 +591,9 @@ class GameController extends ChangeNotifier {
     final bool hasWinnerNow = _winner != null;
     if (hasWinnerNow && !_lastRemoteHadWinner) {
       SoundFx.playVictory();
+      _recordMatchOutcomeIfNeeded();
+    } else if (!hasWinnerNow) {
+      _recordedMatchOutcome = false;
     }
     _lastRemoteHadWinner = hasWinnerNow;
 
@@ -1540,6 +1546,7 @@ class GameController extends ChangeNotifier {
     if (currentPlayer.hasWon) {
       _winner = currentPlayer;
       SoundFx.playVictory();
+      _recordMatchOutcomeIfNeeded();
       _remainingDice = [];
       _selectedDieIndex = null;
       _hasRolledThisTurn = true;
@@ -1680,12 +1687,35 @@ class GameController extends ChangeNotifier {
         token.stepIndex = -1;
       }
     }
+    _recordedMatchOutcome = false;
     _rematchReadyColors.clear();
     for (final color in LudoColor.values) {
       _hasCapturedOpponent[color] = false;
       _matchStats[color]?.reset();
     }
     _applyInitialTurnForHuman(scheduleBotIfNeeded: true);
+  }
+
+  void _recordMatchOutcomeIfNeeded() {
+    if (_recordedMatchOutcome || _winner == null) return;
+    final LudoColor? myColor = _isOnline
+        ? _localPlayerColor
+        : players.where((p) => p.isActive && !p.isBot).firstOrNull?.color;
+    if (myColor == null) return;
+
+    _recordedMatchOutcome = true;
+    final String username = ClientIdentityStore.getPlayerName();
+    final bool didWin = _winner!.color == myColor;
+
+    for (final p in players) {
+      if (!p.isActive || p.color == myColor) continue;
+      MatchHistoryStore.recordMatch(
+        username: username,
+        opponentName: p.name,
+        won: didWin,
+        isBot: p.isBot,
+      );
+    }
   }
 
   @override

@@ -12,6 +12,7 @@ import 'package:ludo_game/utils/sound_fx.dart';
 import 'package:ludo_game/utils/voice_call.dart';
 import 'package:ludo_game/widgets/dice_style_picker.dart';
 import 'package:ludo_game/widgets/ludo_board.dart';
+import 'package:ludo_game/widgets/match_history_dialog.dart';
 import 'package:ludo_game/widgets/online_room_dialog.dart';
 import 'package:ludo_game/widgets/player_avatar_widget.dart';
 import 'package:ludo_game/widgets/player_hud_card.dart';
@@ -38,12 +39,48 @@ class _GameScreenState extends State<GameScreen>
   StreamSubscription<Map<String, dynamic>>? _callSub;
   bool _wasSocketConnected = false;
   Timer? _voiceResyncTimer;
+  // In-memory only call timer — intentionally never persisted to storage.
+  DateTime? _callStartedAt;
+  Timer? _callDurationTimer;
+
+  void _syncCallTimer() {
+    if (VoiceCall.joined) {
+      if (_callStartedAt == null) {
+        _callStartedAt = DateTime.now();
+        _callDurationTimer?.cancel();
+        _callDurationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (mounted) setState(() {});
+        });
+      }
+    } else if (_callStartedAt != null) {
+      _callStartedAt = null;
+      _callDurationTimer?.cancel();
+      _callDurationTimer = null;
+    }
+  }
+
+  String _formatCallDuration() {
+    final DateTime? started = _callStartedAt;
+    if (started == null) return '00:00';
+    final Duration elapsed = DateTime.now().difference(started);
+    final int totalSeconds = elapsed.inSeconds < 0 ? 0 : elapsed.inSeconds;
+    final int hours = totalSeconds ~/ 3600;
+    final int minutes = (totalSeconds % 3600) ~/ 60;
+    final int seconds = totalSeconds % 60;
+    final String mm = minutes.toString().padLeft(2, '0');
+    final String ss = seconds.toString().padLeft(2, '0');
+    if (hours > 0) {
+      return '$hours:$mm:$ss';
+    }
+    return '$mm:$ss';
+  }
 
   void _onPwaInstallChanged() {
     if (mounted) setState(() {});
   }
 
   void _onVoiceChanged() {
+    _syncCallTimer();
     if (mounted) setState(() {});
   }
 
@@ -210,6 +247,7 @@ class _GameScreenState extends State<GameScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _voiceResyncTimer?.cancel();
+    _callDurationTimer?.cancel();
     _callSub?.cancel();
     if (VoiceCall.joined) {
       VoiceCall.leave();
@@ -224,6 +262,17 @@ class _GameScreenState extends State<GameScreen>
 
   Player _playerByColor(LudoColor color) {
     return _controller.players.firstWhere((player) => player.color == color);
+  }
+
+  void _showMatchHistoryDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (_) => MatchHistoryDialog(
+        onUsernameChanged: () {
+          if (mounted) setState(() {});
+        },
+      ),
+    );
   }
 
   Future<void> _showWinnerDialog(Player winner) async {
@@ -1073,8 +1122,43 @@ class _GameScreenState extends State<GameScreen>
               ),
         actions: [
           if (_controller.isOnline) ...[
+            if (VoiceCall.joined && _callStartedAt != null)
+              Center(
+                child: Container(
+                  margin: const EdgeInsets.only(right: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _allVoicePeersConnected
+                        ? const Color(0xFF14532D)
+                        : const Color(0xFF78350F),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: _allVoicePeersConnected
+                          ? const Color(0xFF4ADE80)
+                          : const Color(0xFFFCD34D),
+                      width: 1,
+                    ),
+                  ),
+                  child: Text(
+                    _formatCallDuration(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
             IconButton(
               tooltip: _voiceCallTooltip(),
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              iconSize: 20,
               icon: Icon(
                 VoiceCall.joined ? Icons.call_end_rounded : Icons.call_rounded,
                 color: VoiceCall.joined
@@ -1140,6 +1224,15 @@ class _GameScreenState extends State<GameScreen>
                 },
               ),
           ],
+          IconButton(
+            tooltip: 'Match Record',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            iconSize: 20,
+            icon: const Icon(Icons.bar_chart_rounded),
+            onPressed: _showMatchHistoryDialog,
+          ),
           IconButton(
             tooltip: 'Quick Emote',
             visualDensity: VisualDensity.compact,
@@ -1487,6 +1580,15 @@ class _GameScreenState extends State<GameScreen>
                                   ),
                                 ),
                                 IconButton(
+            tooltip: 'Match Record',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            iconSize: 20,
+            icon: const Icon(Icons.bar_chart_rounded),
+            onPressed: _showMatchHistoryDialog,
+          ),
+          IconButton(
             tooltip: 'Quick Emote',
             icon: const Icon(Icons.emoji_emotions_rounded),
             onPressed: _showEmotePicker,
