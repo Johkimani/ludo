@@ -50,9 +50,9 @@ class EmoteEvent {
     '😂',
     '👏',
     '😱',
-    'Nice roll!',
+    'Kua Mpole!',
     'Watch out!',
-    'Hurry!',
-    'GG!',
+    'Nice One!',
+    'Ala😂!',
   ];
 }
